@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.3';
+const VERSAO = '5.3.1';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -695,9 +695,10 @@ V.fichas = async (el) => {
   const l = ps.filter((p) => !filtroF || est(p) === filtroF), nC = ps.filter((p) => est(p) === 'completa').length;
   el.innerHTML = `<h1>Fichas</h1><p class="sub">Ficha individual de cada acampante: dados, encarregado, saúde e autorizações. Só a direcção do clube e a Missão a vêem.</p>
    <div class="card">${barra(`Fichas completas: ${nC} de ${ps.length}`, pct(nC, ps.length))}</div>
+   <div class="acts noprint" style="margin-top:10px"><button class="btn" id="dcp">🖨️ Documentos do Campori</button></div>
    <div class="chips" style="margin-top:12px">${[['', 'Todas'], ['vazia', 'Por preencher'], ['incompleta', 'Incompletas'], ['completa', 'Completas']].map(([k, n]) => `<button data-f="${k}" class="${filtroF === k ? 'on' : ''}">${n} (${k ? ps.filter((p) => est(p) === k).length : ps.length})</button>`).join('')}</div>
    <div class="list">${l.map((p) => `<div class="row" data-p="${p.id}"><div class="t"><b>${esc(p.nome)}</b><small>${p.categoria}${F[p.id] ? ' · actualizada ' + dt(F[p.id].atualizado_em.slice(0, 10)) + (F[p.id].atualizado_por ? ' por ' + esc(F[p.id].atualizado_por.split(' ')[0]) : '') : ''}</small></div><span class="tag ${E[est(p)][0]}">${E[est(p)][1]}</span></div>`).join('') || '<div class="empty">Ninguém neste filtro.</div>'}</div>
-   <div class="acts noprint"><button class="btn" id="dcp">🖨️ Documentos do Campori</button><button class="btn gold" id="rs">🩺 Resumo de saúde</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
+   <div class="acts noprint"><button class="btn gold" id="rs">🩺 Resumo de saúde</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
   el.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filtroF = b.dataset.f; render(); }));
   el.querySelectorAll('[data-p]').forEach((r) => (r.onclick = () => mFicha(+r.dataset.p, ed)));
   $('#rs', el).onclick = resumoSaude;
@@ -731,11 +732,22 @@ async function mFicha(pid, ed) {
       try { const r = await api('PUT', `/c/${S.clube}/fichas/${pid}`, { dados }); fechar(); toast(r.completa ? 'Ficha completa ✅' : 'Ficha guardada (ainda incompleta)'); render(); } catch (er) { toast(er.message, 1); } };
   });
 }
+// mostra o documento dentro da app (no iPhone, uma janela nova ficava sem botão para voltar)
+function verDoc(titulo, html) {
+  fechaDoc();
+  const v = document.createElement('div'); v.id = 'docv';
+  v.innerHTML = `<div class="dvb"><button class="btn sec" id="dvx">← Voltar</button><b>${esc(titulo)}</b><button class="btn" id="dvp">${IC.print} Imprimir / PDF</button></div><iframe title="${esc(titulo)}"></iframe>`;
+  document.body.append(v); document.body.style.overflow = 'hidden';
+  const fr = v.querySelector('iframe'); fr.srcdoc = html;
+  $('#dvx', v).onclick = () => history.back();
+  $('#dvp', v).onclick = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('Não foi possível imprimir', 1); } };
+  history.pushState({ doc: 1 }, '');
+}
+function fechaDoc() { const v = document.getElementById('docv'); if (v) { v.remove(); document.body.style.overflow = ''; } }
+window.addEventListener('popstate', fechaDoc);
 function janelaImpressao(titulo, corpo, css = '') {
-  const w = window.open('', '_blank'); if (!w) return toast('Permita janelas pop-up para imprimir', 1);
-  w.document.write(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>body{font:13px/1.45 system-ui,Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;border-bottom:1px solid #999;margin:16px 0 6px;padding-bottom:3px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eef2f8;font-size:11px}.cab{display:flex;gap:14px;align-items:center;border-bottom:3px solid #0B2A4A;padding-bottom:8px;margin-bottom:8px}.cab img{height:64px}.ass{margin-top:40px;display:flex;gap:40px}.ass div{flex:1;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:12px}@media print{body{margin:10mm}}${css}</style></head><body>
-   <div class="cab"><img src="${location.origin}/logo.png"><div><h1>${esc(titulo)}</h1><div>${esc(S.me.evento.nome)} · ${esc(S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome || '')}</div></div></div>${corpo}<script>setTimeout(()=>print(),400)<\/script></body></html>`);
-  w.document.close();
+  verDoc(titulo, `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>body{font:13px/1.45 system-ui,Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;border-bottom:1px solid #999;margin:16px 0 6px;padding-bottom:3px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eef2f8;font-size:11px}.cab{display:flex;gap:14px;align-items:center;border-bottom:3px solid #0B2A4A;padding-bottom:8px;margin-bottom:8px}.cab img{height:64px}.ass{margin-top:40px;display:flex;gap:40px}.ass div{flex:1;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:12px}@media print{body{margin:10mm}}${css}</style></head><body>
+   <div class="cab"><img src="${location.origin}/logo.png"><div><h1>${esc(titulo)}</h1><div>${esc(S.me.evento.nome)} · ${esc(S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome || '')}</div></div></div>${corpo}</body></html>`);
 }
 function imprimirFicha(p, d) {
   const linha = ([k, l]) => `<tr><th style="width:42%">${esc(l)}</th><td>${esc(d[k] && /^\d{4}-\d{2}-\d{2}$/.test(d[k]) ? dt(d[k]) + '/' + d[k].slice(0, 4) : d[k] || '')}</td></tr>`;
@@ -762,9 +774,7 @@ const DOC_CSS = `@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:12p
  td.f{font-family:'Courier New',monospace;font-size:11.5px}.ass{display:flex;gap:40px;margin-top:38px}.ass div{flex:1;border-top:1px solid #111;text-align:center;padding-top:3px;font-size:11px}
  .tx p{margin:4px 0 8px;text-align:justify}.tx b{display:block;margin-top:8px}.rod{font-size:9.5px;color:#666;text-align:right;margin-top:6px}`;
 function janelaDoc(titulo, paginas) {
-  const w = window.open('', '_blank'); if (!w) return toast('Permita janelas pop-up para imprimir', 1);
-  w.document.write(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${DOC_CSS}</style></head><body>${paginas.join('')}<script>setTimeout(()=>print(),500)<\/script></body></html>`);
-  w.document.close();
+  verDoc(titulo, `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titulo)}</title><style>${DOC_CSS}@media screen{body{padding:14px;max-width:820px;margin:auto}.pg{border-bottom:2px dashed #bbb;margin-bottom:18px;padding-bottom:18px}}</style></head><body>${paginas.join('')}</body></html>`);
 }
 const docTopo = (t) => `<div class="tt"><img src="${location.origin}/logo.png"><div><h1>${t}</h1><small>CAMPORI 2026</small></div><span style="width:54px"></span></div>`;
 const vv = (x, cls = '') => `<span class="v ${cls}">${esc(x ?? '')}</span>`;
