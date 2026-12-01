@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.2.1';
+const VERSAO = '5.3';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -519,7 +519,7 @@ V.visao = async (el) => {
     <div style="display:flex;gap:10px;margin-top:6px"><div style="flex:1"><small style="color:var(--mut)">Pago ${c.pct_pago}%</small><div class="bar ${c.pct_pago < 40 ? 'r' : c.pct_pago < 80 ? 'o' : ''}"><span style="width:${c.pct_pago}%"></span></div></div><div style="flex:1"><small style="color:var(--mut)">Checklist ${pct(c.feitas, c.total)}%</small><div class="bar ${pct(c.feitas, c.total) < 40 ? 'r' : 'o'}"><span style="width:${pct(c.feitas, c.total)}%"></span></div></div></div>
     <div>${c.pedidos ? `<span class="tag w">📨 ${c.pedidos} pedido(s)</span>` : ''}${c.alertas.map((a) => `<span class="tag no">${esc(a)}</span>`).join('')}</div></div>
     ${c.ct_tel || M ? `<div class="acoes">${botoesContacto(c.ct_nome, c.ct_tel, c.nome)}${M ? `<button class="acao gerir" data-dir="${c.id}">${IC.gerir}<span>Gerir</span></button>` : ''}</div>` : ''}</div>`).join('') || `<div class="empty">${reg || alertaF ? 'Nenhum clube com estes filtros.' : 'Sem clubes.'}</div>`}</div>
-  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
+  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn gold" id="dpc">🩺 Documentos por clube</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
   $('#bu').oninput = (e) => { busca = e.target.value; filtraLinhas($('#lst'), busca); };
   if (busca) filtraLinhas($('#lst'), busca);
   if ($('#rg')) $('#rg').onchange = (e) => { reg = e.target.value; redesenhar(); };
@@ -527,7 +527,7 @@ V.visao = async (el) => {
   $('#ex').onclick = () => baixar('clubes_campori.csv', csv(['Região', 'Clube', 'Director (contacto)', 'Telefone', 'Acampantes', 'Desbravadores', 'Direcção', 'Desistiram', 'Vão', 'Tudo pago', '% pago', 'Sem autorização', 'Sem ficha', '% material', 'Checklist', 'Alertas'], f.map((c) => [c.regiao, c.nome, c.ct_nome, c.ct_tel, c.n, c.dbv, c.dir, c.desist, c.vao, c.pagos, c.pct_pago, c.sem_aut, c.sem_ficha, c.pct_material, `${c.feitas}/${c.total}`, c.alertas.join(' | ')])));
   el.querySelectorAll('.row[data-id]').forEach((r) => (r.onclick = (e) => { if (e.target.closest('a,button')) return; S.clube = +r.dataset.id; st.set('cs_clube', S.clube); location.hash = '#/clube/painel'; }));
   el.querySelectorAll('[data-dir]').forEach((b) => (b.onclick = () => mAcesso(ls.find((c) => c.id === +b.dataset.dir))));
-  if (M) { $('#al').onclick = () => mAcessosLote(ls); $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
+  if (M) { $('#dpc').onclick = () => mDocsPorClube(ls); $('#al').onclick = () => mAcessosLote(ls); $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
   $('#pds').onclick = mPedidos; if ($('#vp')) $('#vp').onclick = mPedidos; $('#rms').onclick = mRemessas; if ($('#vr')) $('#vr').onclick = mRemessas;
   el.insertAdjacentHTML('beforeend', `<p class="sub noprint" style="text-align:center;margin-top:18px">${instalada() ? '' : '<a href="#" onclick="event.preventDefault();mInstalar()">📲 Instalar a app</a> · '}<a href="#" id="cs">Trocar a minha senha</a></p>`);
   $('#cs', el).onclick = (e) => { e.preventDefault(); mSenha(false); };
@@ -664,17 +664,27 @@ V.secClube = async (el) => {
 // ---------- FICHAS individuais ----------
 const SIM_NAO = ['', 'Sim', 'Não'];
 const FICHA = [
-  ['Dados pessoais', [['nascimento', 'Data de nascimento', 'date'], ['sexo', 'Sexo', ['', 'M', 'F']], ['morada', 'Morada / bairro'], ['escola_classe', 'Escola e classe']]],
-  ['Encarregado de educação', [['enc_nome', 'Nome do encarregado'], ['enc_parentesco', 'Parentesco', ['', 'Pai', 'Mãe', 'Avô/Avó', 'Tio/Tia', 'Irmão/Irmã', 'Outro']], ['enc_tel', 'Telefone', 'tel'], ['enc_tel2', 'Telefone alternativo', 'tel']]],
+  ['Dados pessoais', [['nascimento', 'Data de nascimento', 'date'], ['sexo', 'Género', ['', 'M', 'F']], ['bi', 'Nº do BI / Cédula / Passaporte'], ['provincia', 'Província de origem'], ['morada', 'Morada / bairro'], ['escola_classe', 'Escola e classe']]],
+  ['Encarregado de educação', [['enc_nome', 'Nome do encarregado'], ['enc_parentesco', 'Parentesco', ['', 'Pai', 'Mãe', 'Avô/Avó', 'Tio/Tia', 'Irmão/Irmã', 'Outro']], ['enc_tel', 'Telefone', 'tel'], ['enc_tel2', 'Telefone alternativo', 'tel'], ['enc_bi', 'Nº do BI do encarregado']]],
   ['Contacto de emergência', [['emerg_nome', 'Nome (se diferente do encarregado)'], ['emerg_tel', 'Telefone', 'tel']]],
   ['Saúde', [['tipo_sangue', 'Tipo sanguíneo', ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Não sabe']], ['sabe_nadar', 'Sabe nadar', SIM_NAO],
-    ['alergias', 'Alergias (alimentos, medicamentos, picadas)', 'nada'], ['medicacao', 'Medicação que toma (nome e horário)', 'nada'], ['condicoes', 'Doenças ou condições (asma, epilepsia, drepanocitose, diabetes…)', 'nada'],
+    ['alerg_med', 'Alergia a medicamentos (quais)', 'nada'], ['alerg_alim', 'Alergia a alimentos (quais)', 'nada'], ['alerg_insect', 'Alergia a picadas de insectos (reacção)', 'nada'],
+    ['medicacao', 'Medicamento de uso diário (nome e dosagem)', 'nada'], ['med_horario', 'Horário da medicação'], ['condicoes', 'Doenças ou condições (asma, epilepsia, diabetes, cardíacas, hipertensão, desmaios, drepanocitose…)', 'nada'],
     ['restricoes_alim', 'Restrições alimentares'], ['obs_saude', 'Outras informações para a equipa de saúde', 'area']]],
+  ['Vacinas', [['vac_tetano', 'Vacina do tétano em dia', SIM_NAO], ['vac_tetano_data', 'Última dose do tétano', 'date'], ['vac_febre', 'Vacina da febre amarela', SIM_NAO], ['vac_febre_data', 'Última dose da febre amarela', 'date']]],
   ['Autorizações', [['autoriza_tratamento', 'O encarregado autoriza tratamento médico de urgência', SIM_NAO], ['autoriza_imagem', 'Autoriza fotografias e vídeos', SIM_NAO],
     ['autorizacao_entregue', 'Autorização de participação assinada e entregue', SIM_NAO], ['ficha_entregue', 'Ficha médica assinada e entregue', SIM_NAO], ['data_entrega', 'Data de entrega', 'date'], ['recebido_por', 'Recebido por']]],
 ];
 const OBRIG = { Desbravador: ['nascimento', 'enc_nome', 'enc_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes', 'autoriza_tratamento', 'autorizacao_entregue', 'ficha_entregue'], Direção: ['emerg_nome', 'emerg_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes', 'ficha_entregue'] };
-const ROT = Object.fromEntries(FICHA.flatMap(([, cs]) => cs.map(([k, l]) => [k, l])));
+const ROT = { ...Object.fromEntries(FICHA.flatMap(([, cs]) => cs.map(([k, l]) => [k, l]))), alergias: 'Alergias (medicamentos, alimentos e picadas)' };
+const nenhum = (v) => /^nenhum/i.test(String(v || '').trim());
+// junta as 3 alergias no campo geral (o que a app já usava); sem as 3 preenchidas, mantém o registo antigo
+function alergiasDe(d) {
+  const a = [['Medicamentos', d.alerg_med], ['Alimentos', d.alerg_alim], ['Picadas', d.alerg_insect]];
+  if (!a.some(([, v]) => v)) return d.alergias || '';
+  if (!a.every(([, v]) => v)) return '';
+  return a.every(([, v]) => nenhum(v)) ? 'Nenhuma' : a.filter(([, v]) => !nenhum(v)).map(([k, v]) => k + ': ' + v).join('; ');
+}
 const emFalta = (d, cat) => OBRIG[cat === 'Desbravador' ? 'Desbravador' : 'Direção'].filter((k) => !d[k] || ((k === 'autorizacao_entregue' || k === 'ficha_entregue') && d[k] !== 'Sim'));
 let filtroF = '';
 V.fichas = async (el) => {
@@ -687,18 +697,21 @@ V.fichas = async (el) => {
    <div class="card">${barra(`Fichas completas: ${nC} de ${ps.length}`, pct(nC, ps.length))}</div>
    <div class="chips" style="margin-top:12px">${[['', 'Todas'], ['vazia', 'Por preencher'], ['incompleta', 'Incompletas'], ['completa', 'Completas']].map(([k, n]) => `<button data-f="${k}" class="${filtroF === k ? 'on' : ''}">${n} (${k ? ps.filter((p) => est(p) === k).length : ps.length})</button>`).join('')}</div>
    <div class="list">${l.map((p) => `<div class="row" data-p="${p.id}"><div class="t"><b>${esc(p.nome)}</b><small>${p.categoria}${F[p.id] ? ' · actualizada ' + dt(F[p.id].atualizado_em.slice(0, 10)) + (F[p.id].atualizado_por ? ' por ' + esc(F[p.id].atualizado_por.split(' ')[0]) : '') : ''}</small></div><span class="tag ${E[est(p)][0]}">${E[est(p)][1]}</span></div>`).join('') || '<div class="empty">Ninguém neste filtro.</div>'}</div>
-   <div class="acts noprint"><button class="btn gold" id="rs">🩺 Resumo de saúde</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
+   <div class="acts noprint"><button class="btn" id="dcp">🖨️ Documentos do Campori</button><button class="btn gold" id="rs">🩺 Resumo de saúde</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
   el.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filtroF = b.dataset.f; render(); }));
   el.querySelectorAll('[data-p]').forEach((r) => (r.onclick = () => mFicha(+r.dataset.p, ed)));
   $('#rs', el).onclick = resumoSaude;
+  $('#dcp', el).onclick = mDocsCampori;
   $('#ex', el).onclick = async () => { const sd = await api('GET', `/c/${S.clube}/saude`);
     baixar(`saude_${S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome}.csv`, csv(['Nome', 'Categoria', 'Nascimento', 'Tipo sanguíneo', 'Alergias', 'Medicação', 'Condições', 'Restrições alimentares', 'Sabe nadar', 'Contacto de emergência', 'Telefone'], sd.map((x) => [x.nome, x.categoria, dt(x.nascimento) + (x.nascimento ? '/' + x.nascimento.slice(0, 4) : ''), x.tipo_sangue, x.alergias, x.medicacao, x.condicoes, x.restricoes_alim, x.sabe_nadar, x.emerg_nome, x.emerg_tel]))); };
 };
 async function mFicha(pid, ed) {
   const f = await api('GET', `/c/${S.clube}/fichas/${pid}`), p = f.participante, d = { nascimento: p.nascimento, enc_nome: p.encarregado, enc_tel: p.categoria === 'Desbravador' ? p.telefone : '', ...f.dados };
   if (!d.recebido_por && ed) d.recebido_por = '';
+  if (nenhum(d.alergias) && !d.alerg_med && !d.alerg_alim && !d.alerg_insect) d.alerg_med = d.alerg_alim = d.alerg_insect = 'Nenhuma';
+  const antigas = d.alergias && !nenhum(d.alergias) && !d.alerg_med && !d.alerg_alim && !d.alerg_insect ? d.alergias : '';
   const campo = ([k, l, t]) => {
-    const v = d[k] ?? '', dis = ed ? '' : 'disabled', ob = emFalta({}, p.categoria).includes(k) ? ' *' : '';
+    const v = d[k] ?? '', dis = ed ? '' : 'disabled', ob = emFalta({}, p.categoria).includes(k) || k.startsWith('alerg_') ? ' *' : '';
     if (Array.isArray(t)) return `<div><label>${esc(l)}${ob}</label><select name="${k}" ${dis}>${t.map((o) => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`;
     if (t === 'nada') return `<div class="full"><label>${esc(l)}${ob}</label><div style="display:flex;gap:6px"><input name="${k}" value="${esc(v)}" ${dis}>${ed ? `<button type="button" class="btn sm sec" data-nada="${k}">Nenhuma</button>` : ''}</div></div>`;
     if (t === 'area') return `<div class="full"><label>${esc(l)}</label><textarea name="${k}" ${dis}>${esc(v)}</textarea></div>`;
@@ -706,10 +719,10 @@ async function mFicha(pid, ed) {
   };
   const secs = FICHA.filter(([n]) => !(p.categoria !== 'Desbravador' && n === 'Encarregado de educação'));
   modal(`<h3>Ficha de ${esc(p.nome)}</h3><p class="sub">${p.categoria}${f.atualizado_em ? ` · actualizada a ${dt(f.atualizado_em.slice(0, 10))}${f.atualizado_por ? ' por ' + esc(f.atualizado_por) : ''}` : ' · ainda não preenchida'}</p>
-   <div id="ff" class="falta"></div><form id="f">${secs.map(([n, cs]) => `<div class="secc">${n}</div><div class="fl">${cs.map(campo).join('')}</div>`).join('')}
+   ${antigas ? `<div class="alert">Alergias registadas antes: <b>${esc(antigas)}</b>. Distribua-as pelos 3 campos de alergias.</div>` : ''}<div id="ff" class="falta"></div><form id="f">${secs.map(([n, cs]) => `<div class="secc">${n}</div><div class="fl">${cs.map(campo).join('')}</div>`).join('')}
    <p class="sub" style="margin-top:10px">* Obrigatório para a ficha ficar completa. Ao guardar, a app actualiza também a data de nascimento, o encarregado e as etiquetas Autorização e Ficha do acampante.</p>
    <div class="acts"><button type="button" class="btn sec" id="pf">${IC.print} Imprimir</button><button type="button" class="btn sec" onclick="fechar()">Fechar</button>${ed ? '<button class="btn">Guardar ficha</button>' : ''}</div></form>`, (m) => {
-    const form = $('#f', m), ler = () => Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v).trim()]));
+    const form = $('#f', m), ler = () => { const x = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v).trim()])); x.alergias = alergiasDe({ ...x, alergias: d.alergias }); return x; };
     const mostra = () => { const x = emFalta(ler(), p.categoria); $('#ff', m).innerHTML = x.length ? `Falta para ficar completa: ${x.map((k) => esc(ROT[k])).join(' · ')}` : '<span style="color:var(--green)">✅ Ficha completa</span>'; };
     mostra(); form.oninput = mostra; form.onchange = mostra;
     m.querySelectorAll('[data-nada]').forEach((b) => (b.onclick = () => { form[b.dataset.nada].value = 'Nenhuma'; mostra(); }));
@@ -735,6 +748,158 @@ function imprimirFicha(p, d) {
    `@page{size:A4;margin:10mm}body{font-size:12.5px;line-height:1.35;margin:12px}@media print{body{margin:0}}.cab{padding-bottom:5px;margin-bottom:5px}.cab img{height:46px}h1{font-size:15px}.nome{margin:4px 0 2px;font-size:13px}
     h2{font-size:12px;margin:12px 0 4px}td,th{padding:5px 6px}th{font-size:11px;width:45%!important}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.cols>div{min-width:0}td{word-break:break-word}
     .ass{margin-top:48px;gap:30px;break-inside:avoid}body *{break-inside:avoid}`);
+}
+
+// ===================== DOCUMENTOS OFICIAIS DO CAMPORI (preenchidos pela app) =====================
+const DOC_CSS = `@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:12px/1.45 Arial,Helvetica,sans-serif;color:#111;margin:0}
+ .pg{page-break-after:always;padding:2mm 0}.pg:last-child{page-break-after:auto}
+ .tt{text-align:center;border-bottom:3px solid #0B2A4A;padding-bottom:6px;margin-bottom:10px;display:flex;align-items:center;gap:12px}.tt img{height:54px}.tt div{flex:1}
+ .tt h1{font-size:16px;margin:0;letter-spacing:.3px}.tt small{font-size:12px;font-weight:bold;color:#0B2A4A}
+ h2{background:#0B2A4A;color:#fff;font-size:11.5px;margin:10px 0 6px;padding:4px 8px;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .l{margin:5px 0;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.l b{white-space:nowrap}.v{flex:1;min-width:80px;border-bottom:1px solid #555;padding:0 4px;min-height:17px;font-family:'Courier New',monospace;font-size:12.5px}
+ .v.s{flex:0 0 auto;min-width:110px}.ck{white-space:nowrap;margin-right:10px}.nota{font-size:10.5px;color:#333;font-style:italic}
+ table{border-collapse:collapse;width:100%}td,th{border:1px solid #555;padding:4px 5px;text-align:left;font-size:11px}th{background:#e6ebf2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ td.f{font-family:'Courier New',monospace;font-size:11.5px}.ass{display:flex;gap:40px;margin-top:38px}.ass div{flex:1;border-top:1px solid #111;text-align:center;padding-top:3px;font-size:11px}
+ .tx p{margin:4px 0 8px;text-align:justify}.tx b{display:block;margin-top:8px}.rod{font-size:9.5px;color:#666;text-align:right;margin-top:6px}`;
+function janelaDoc(titulo, paginas) {
+  const w = window.open('', '_blank'); if (!w) return toast('Permita janelas pop-up para imprimir', 1);
+  w.document.write(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${DOC_CSS}</style></head><body>${paginas.join('')}<script>setTimeout(()=>print(),500)<\/script></body></html>`);
+  w.document.close();
+}
+const docTopo = (t) => `<div class="tt"><img src="${location.origin}/logo.png"><div><h1>${t}</h1><small>CAMPORI 2026</small></div><span style="width:54px"></span></div>`;
+const vv = (x, cls = '') => `<span class="v ${cls}">${esc(x ?? '')}</span>`;
+const ck = (on, l) => `<span class="ck">${l} ${on ? '☒' : '☐'}</span>`;
+const dd = (x) => (x && /^\d{4}-\d{2}-\d{2}$/.test(x) ? `${x.slice(8)} / ${x.slice(5, 7)} / ${x.slice(0, 4)}` : '____ / ____ / ________');
+const rodape = (c) => `<div class="rod">Preenchido pela app Campori 2026 · ${esc(c.nome)} · ${new Date().toLocaleDateString('pt-PT')}</div>`;
+
+function pgTermo(c, bi) {
+  return `<div class="pg">${docTopo('TERMO DE RESPONSABILIDADE E COMPROMISSO DISCIPLINAR')}
+  <div class="l"><b>CLUBE DE DESBRAVADORES:</b>${vv(c.nome)}</div>
+  <div class="l"><b>ZONA / DISTRITO:</b>${vv(c.regiao)}<b>MISSÃO:</b>${vv('Missão Sul de Luanda e Cabinda')}</div>
+  <div class="l"><b>DIRECTOR(A) DO CLUBE:</b>${vv(c.contacto_nome)}</div>
+  <div class="l"><b>DOCUMENTO DE IDENTIDADE (BI / CÉDULA / PASSP) N.º:</b>${vv(bi)}</div>
+  <div class="l"><b>TELEMÓVEL / WHATSAPP:</b>${vv(c.contacto_tel)}</div>
+  <div class="tx"><p style="margin-top:14px"><b style="display:inline">NA QUALIDADE DE DIRECTOR(A) E REPRESENTANTE LEGAL DO CLUBE ACIMA:</b></p>
+  <b>• DA TUTELA E SUPERVISÃO DOS MENORES.</b><p>Assumo a total responsabilidade pela integridade física, moral e espiritual dos membros do Clube.</p>
+  <b>• DO CONHECIMENTO DO REGULAMENTO.</b><p>Declaro que li, compreendi e transmiti a toda a minha delegação o regulamento do Campori.</p>
+  <b>• DA SUBMISSÃO AO TRIBUNAL DE DISCIPLINA.</b><p>Reconheço o T.D. (Tribunal de Disciplina) do Campori como a autoridade máxima e legítima.</p>
+  <b>• DA COOPERAÇÃO EM CASOS DE EXCLUSÃO (EXPULSÃO).</b><p>Caso algum membro do meu Clube seja excluído do Campori pelo T.D., deverei cooperar.</p>
+  <b>• DANOS AO PATRIMÓNIO.</b><p>Responsabilizo-me financeiramente por qualquer dano material causado por membro do meu Clube.</p>
+  <p>Por ser a expressão da verdade e por partilhar dos princípios bíblicos de ordem e disciplina.</p></div>
+  <p style="margin-top:14px">Pungo-a-Ndongo, aos ______ de Dezembro de 2026.</p>
+  <div class="ass" style="margin-top:50px"><div>Assinatura do Director(a) do Clube</div></div><div class="ass" style="margin-top:44px"><div>Assinatura do Chefe-de-Campo</div></div>${rodape(c)}</div>`;
+}
+
+function pgMedica(x, c) {
+  const d = x.d || {}, dbv = x.categoria === 'Desbravador', sg = String(d.tipo_sangue || ''), cond = String(d.condicoes || '');
+  const tem = (re) => re.test(cond), alg = (v) => `${ck(nenhum(v), 'N')}${ck(v && !nenhum(v), 'S')}`;
+  const outra = cond && !nenhum(cond) ? cond : '';
+  const med = d.medicacao || '', ida = idade(x.nascimento);
+  const enc = dbv ? d.enc_nome : x.nome, encBi = dbv ? d.enc_bi : d.bi;
+  return `<div class="pg">${docTopo('FICHA MÉDICA INDIVIDUAL DO ACAMPANTE')}
+  <h2>1. Dados de identificação</h2>
+  <div class="l"><b>Nome Completo:</b>${vv(x.nome)}</div>
+  <div class="l"><b>Data de Nascimento:</b>${vv(x.nascimento ? dd(x.nascimento) : '', 's')}<b>Idade:</b>${vv(ida ?? '', 's')}<b>Género:</b>${ck(d.sexo === 'M', 'M')}${ck(d.sexo === 'F', 'F')}</div>
+  <div class="l"><b>Nome do Clube de Desbravadores:</b>${vv(c.nome)}</div>
+  <div class="l"><b>Província de Origem:</b>${vv(d.provincia)}<b>Distrito / Região:</b>${vv(c.regiao)}</div>
+  <div class="l"><b>Nome do Encarregado:</b>${vv(dbv ? d.enc_nome : '')}</div>
+  <div class="l"><b>Contacto de Emergência: 1.</b>${vv(dbv ? d.enc_tel : d.emerg_tel)}<b>2.</b>${vv(dbv ? d.enc_tel2 || d.emerg_tel : d.emerg_nome)}</div>
+  <h2>2. Histórico de saúde e antecedentes clínicos</h2>
+  <div class="l"><b>Tipo Sanguíneo:</b>${['A', 'B', 'AB', 'O'].map((t) => ck(sg.replace(/[+-]/, '') === t, t)).join('')}<b style="margin-left:12px">Factor Rh:</b>${ck(sg.endsWith('+'), '⊕')}${ck(sg.endsWith('-'), '⊖')}</div>
+  <div class="l"><b>Sofre de alguma das condições abaixo?</b></div>
+  <div class="l">${ck(tem(/asma|bronquit/i), 'Asma / Bronquite')}${ck(tem(/diabet/i), 'Diabetes')}${ck(tem(/epilep|convuls/i), 'Epilepsia / Convulsões')}${ck(tem(/card|cora[cç]/i), 'Problemas Cardíacos')}</div>
+  <div class="l">${ck(tem(/hipertens|tens[aã]o alta/i), 'Hipertensão Arterial')}${ck(tem(/desmai|vertig/i), 'Desmaio / Vertigens')}<b>Outra / detalhe:</b>${vv(outra)}</div>
+  <h2>3. Alergias e restrições</h2>
+  <div class="l"><b>Alergia a medicação?</b>${alg(d.alerg_med)}<b>Quais:</b>${vv(nenhum(d.alerg_med) ? '' : d.alerg_med)}</div>
+  <div class="l"><b>Alergia a alimentos?</b>${alg(d.alerg_alim)}<b>Quais:</b>${vv(nenhum(d.alerg_alim) ? '' : d.alerg_alim)}</div>
+  <div class="l"><b>Alergia a picadas de insectos?</b>${alg(d.alerg_insect)}<b>Reacções:</b>${vv(nenhum(d.alerg_insect) ? '' : d.alerg_insect)}</div>
+  ${!d.alerg_med && d.alergias && !nenhum(d.alergias) ? `<div class="l"><b>Alergias (registo geral):</b>${vv(d.alergias)}</div>` : ''}
+  ${d.restricoes_alim ? `<div class="l"><b>Restrições alimentares:</b>${vv(d.restricoes_alim)}</div>` : ''}
+  <h2>4. Medicamentos de uso contínuo</h2>
+  <div class="l"><b>Toma algum medicamento diariamente?</b>${alg(med)}</div>
+  <div class="l"><b>Nome do medicamento e dosagem:</b>${vv(nenhum(med) ? '' : med)}</div>
+  <div class="l"><b>Horário de administração:</b>${vv(d.med_horario)}</div>
+  <p class="nota">NOTA: O medicamento deve ser entregue ao Padioleiro do Clube.</p>
+  <h2>5. Situação vacinal (obrigatório anexar cópia do Cartão de Vacinas)</h2>
+  <div class="l"><b>Vacina contra o Tétano em dia?</b>${ck(d.vac_tetano === 'Não', 'N')}${ck(d.vac_tetano === 'Sim', 'S')}<b>Última dose:</b>${vv(d.vac_tetano_data ? dd(d.vac_tetano_data) : '', 's')}</div>
+  <div class="l"><b>Vacina contra a Febre Amarela?</b>${ck(d.vac_febre === 'Não', 'N')}${ck(d.vac_febre === 'Sim', 'S')}<b>Última dose:</b>${vv(d.vac_febre_data ? dd(d.vac_febre_data) : '', 's')}</div>
+  <h2>6. Autorização médica e legal (o Encarregado deve assinar aqui)</h2>
+  <div class="l"><b>Eu,</b>${vv(enc)}<b>portador do B.I. n.º</b>${vv(encBi, 's')}</div>
+  <p style="text-align:justify;margin:6px 0">${dbv ? 'na qualidade de encarregado de educação do menor acima identificado, declaro' : 'acampante acima identificado, declaro'} que as informações prestadas nesta ficha são verdadeiras. Autorizo a equipa médica do Campori a realizar os procedimentos de primeiros socorros, administração medicamentosa de urgência e, em caso de extrema gravidade, autorizo a transferência ${dbv ? 'do meu educando' : ''} para o Hospital Municipal de Cacuso ou Hospital Regional de Malanje.</p>
+  <div class="l">${vv(d.provincia)}<b>, aos ______ de _____________________ de 2026.</b></div>
+  <div class="ass" style="margin-top:34px"><div>Assinatura do ${dbv ? 'Encarregado de Educação' : 'Acampante'}</div></div>${rodape(c)}</div>`;
+}
+
+function pgManifesto(c, lote, k, n, ini) {
+  const lin = (i) => { const x = lote[i]; if (!x) return `<tr><td>${ini + i + 1}</td><td></td><td></td><td></td><td></td><td></td></tr>`;
+    const d = x.d || {}, dbv = x.categoria === 'Desbravador';
+    return `<tr><td>${ini + i + 1}</td><td class="f">${esc(x.nome)}</td><td class="f">${idade(x.nascimento) ?? ''}</td><td class="f">${esc(d.bi || '')}</td><td class="f">${esc(dbv ? d.enc_tel || d.emerg_tel || '' : d.emerg_tel || '')}</td><td class="f">${esc(d.tipo_sangue || '')}</td></tr>`; };
+  const chk = ['Seguro obrigatório do veículo em dia.', 'Inspecção Técnica Periódica válida.', 'Taxa de Circulação paga.', 'Pneu de socorro e ferramentas de manutenção.', 'Triângulo de sinalização e colete reflector.', 'Extintor de incêndio carregado e válido.', 'Caixa de 1.ºs socorros a bordo.'];
+  return `<div class="pg">${docTopo('FICHA DE CADASTRO DE TRANSPORTE')}<div style="text-align:right;font-size:11px">Folha ${k} de ${n}</div>
+  <h2>1. Identificação do veículo e condutor</h2>
+  <div class="l"><b>Nome do Motorista:</b>${vv('')}</div><div class="l"><b>Contacto Telefónico:</b>${vv('')}<b>Alternativo:</b>${vv('')}</div>
+  <div class="l"><b>N.º da Carta de Condução:</b>${vv('')}<b>Validade:</b>${vv(dd(''), 's')}</div>
+  <div class="l"><b>Modelo do Veículo:</b>${vv('')}<b>Marca:</b>${vv('')}</div><div class="l"><b>Matrícula:</b>${vv('')}<b>Cor:</b>${vv('')}</div>
+  <div class="l"><b>Capacidade Máxima de Passageiros:</b>${vv('', 's')}<b>Lugares · Carga:</b>${vv('', 's')}<b>T.</b></div>
+  <h2>2. Informação da viagem</h2>
+  <div class="l"><b>Clube de Desbravadores:</b>${vv(c.nome)}</div>
+  <div class="l"><b>Região / Missão:</b>${vv(c.regiao + ' / MSC')}<b>Distrito:</b>${vv(c.igreja)}</div>
+  <div class="l"><b>Responsável pelo Transporte no Clube:</b>${vv(c.contacto_nome)}<b>Contacto:</b>${vv(c.contacto_tel, 's')}</div>
+  <div class="l"><b>Data de Partida:</b>${vv(dd(''), 's')}<b>Hora:</b>${vv('____ : ____', 's')}<b>Local de Partida:</b>${vv('')}</div>
+  <div class="l"><b>Destino Final:</b> Pungo-a-Ndongo – Malanje.</div>
+  <h2>3. Checklist de segurança e documentação</h2><div style="columns:2;font-size:11px">${chk.map((t) => `<div>☐ ${t}</div>`).join('')}</div>
+  <h2>4. Lista de passageiros (manifesto de viagem)</h2>
+  <table><tr><th style="width:5%">N.º</th><th>Nome Completo</th><th style="width:7%">Idade</th><th style="width:17%">B.I. / Cédula</th><th style="width:17%">Contacto de Emerg.</th><th style="width:8%">Grupo Sang.</th></tr>${Array.from({ length: 15 }, (_, i) => lin(i)).join('')}</table>
+  <h2>5. Termo de responsabilidade e assinatura</h2>
+  <p style="margin:4px 0">Declaro que as informações acima são verdadeiras e que o veículo cumpre os requisitos de segurança exigidos para o transporte de passageiros / carga.</p>
+  <p>_________________________, aos ______ de _____________________ de 2026.</p>
+  <div class="ass"><div>Assinatura do Motorista</div><div>Assinatura do Director do Clube</div></div>${rodape(c)}</div>`;
+}
+
+function pgListaTransporte(c, pax, ev) {
+  const sit = (x) => (x.transp_validado ? 'Validado pela Missão' : x.transp_remessa ? 'Reportado à Missão' : 'Recolhido no clube');
+  return `<div class="pg">${docTopo('LISTA DOS MEMBROS QUE PAGARAM O TRANSPORTE')}
+  <div class="l"><b>Clube:</b>${vv(c.nome)}<b>Região:</b>${vv(c.regiao)}</div><div class="l"><b>Director:</b>${vv(c.contacto_nome)}<b>Telefone:</b>${vv(c.contacto_tel, 's')}</div>
+  <table style="margin-top:10px"><tr><th style="width:6%">N.º</th><th>Nome completo</th><th style="width:16%">Categoria</th><th style="width:14%">Valor</th><th style="width:22%">Situação</th></tr>
+  ${pax.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.nome)}</td><td>${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</td><td>${kz(ev.transporte)}</td><td>${sit(x)}</td></tr>`).join('') || '<tr><td colspan="5">Ninguém com transporte pago.</td></tr>'}
+  <tr><th colspan="3">TOTAL: ${pax.length} pessoa(s)</th><th colspan="2">${kz(pax.length * ev.transporte)}</th></tr></table>
+  <p style="margin-top:10px">Anexar o comprovativo da transferência única feita para a conta da Missão.</p>
+  <div class="ass" style="margin-top:44px"><div>Assinatura do Director do Clube</div><div>Recebido pela Tesouraria</div></div>${rodape(c)}</div>`;
+}
+
+function mDocsPorClube(ls) {
+  const L = ls.map((c) => ({ c, v: c.vao || 0, f: Math.min(c.fichas || 0, c.vao || 0), t: c.transp_rec || 0 })).filter((x) => x.v).sort((a, b) => pct(a.f, a.v) - pct(b.f, b.v) || a.c.nome.localeCompare(b.c.nome));
+  const tv = L.reduce((a, x) => a + x.v, 0), tf = L.reduce((a, x) => a + x.f, 0);
+  modal(`<h3>🩺 Documentos por clube</h3><p class="sub">Fichas médicas completas e passageiros com transporte pago. As fichas de saúde devem estar prontas até <b>12/12</b>. Os mais atrasados aparecem primeiro.</p>
+   <div class="card">${barra(`Fichas completas: ${tf} de ${tv}`, pct(tf, tv))}</div>
+   <div class="list">${L.map((x) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(x.c.nome)}</b><small>${esc(x.c.regiao)} · 🚌 ${x.t} com transporte</small></div><span class="tag ${x.f >= x.v ? 'ok' : x.f ? 'w' : 'no'}">🩺 ${x.f}/${x.v}</span></div>`).join('') || '<div class="empty">Sem clubes.</div>'}</div>
+   <div class="acts"><button class="btn sec" id="cv">${IC.csv} Excel (CSV)</button><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
+    $('#cv', m).onclick = () => baixar('documentos_por_clube.csv', csv(['Região', 'Clube', 'Vão ao Campori', 'Fichas completas', '% fichas', 'Com transporte pago'], L.map((x) => [x.c.regiao, x.c.nome, x.v, x.f, pct(x.f, x.v) + '%', x.t])));
+  });
+}
+async function mDocsCampori() {
+  const [sd, info] = await Promise.all([api('GET', `/c/${S.clube}/saude`), api("GET", `/c/${S.clube}/painel`)]);
+  const c = info.clube, ev = S.me.evento, vao = sd.filter((x) => !x.desistiu), pax = vao.filter((x) => x.pago_transporte);
+  const inc = vao.filter((x) => !x.completa), semBi = pax.filter((x) => !(x.d || {}).bi).length, kb = 'bi_dir_' + c.id;
+  let biGuardado = ''; try { biGuardado = localStorage.getItem(kb) || ''; } catch (e) {}
+  modal(`<h3>🖨️ Documentos do Campori</h3><p class="sub">A app preenche os documentos com os dados do clube e das fichas. Imprima, assine e entregue. O que faltar na app sai em branco para preencher à mão.</p>
+   <div class="list">
+    <div class="row" data-doc="termo"><span style="font-size:24px">📜</span><div class="t"><b>Termo de Responsabilidade</b><small>1 por clube · assinam o director e o chefe de campo</small></div><span class="tag">Imprimir</span></div>
+    <div class="row" data-doc="medica"><span style="font-size:24px">🩺</span><div class="t"><b>Fichas médicas</b><small>${vao.length} acampante(s), uma página cada · assina o encarregado${inc.length ? ` · <span style="color:var(--red)">${inc.length} ficha(s) incompleta(s)</span>` : ' · todas completas'}</small></div><span class="tag">Imprimir</span></div>
+    <div class="row" data-doc="manif"><span style="font-size:24px">🚌</span><div class="t"><b>Ficha de transporte (manifesto)</b><small>${pax.length} passageiro(s) com transporte pago · ${Math.max(1, Math.ceil(pax.length / 15))} folha(s) de 15${semBi ? ` · ${semBi} sem nº de BI` : ''}</small></div><span class="tag">Imprimir</span></div>
+    <div class="row" data-doc="lista"><span style="font-size:24px">💳</span><div class="t"><b>Lista de quem pagou o transporte</b><small>${pax.length} pessoa(s) · ${kz(pax.length * ev.transporte)}</small></div><span class="tag">Imprimir</span></div>
+   </div>
+   <label style="margin-top:12px">Nº do BI do director (só para o Termo; fica guardado neste aparelho)</label><input id="bi" value="${esc(biGuardado)}" placeholder="Opcional: se ficar vazio, escreve-se à mão">
+   ${inc.length ? `<details style="margin-top:10px"><summary class="sub">Ver fichas incompletas (${inc.length})</summary><p class="sub">${inc.map((x) => esc(x.nome)).join(', ')}</p></details>` : ''}
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
+    m.querySelectorAll('[data-doc]').forEach((r) => (r.onclick = () => {
+      const k = r.dataset.doc, nm = c.nome;
+      if (k === 'termo') { const bi = $('#bi', m).value.trim(); try { localStorage.setItem(kb, bi); } catch (e) {} janelaDoc('Termo de Responsabilidade — ' + nm, [pgTermo(c, bi)]); }
+      if (k === 'medica') janelaDoc('Fichas médicas — ' + nm, vao.map((x) => pgMedica(x, c)));
+      if (k === 'manif') { const n = Math.max(1, Math.ceil(pax.length / 15)); janelaDoc('Ficha de transporte — ' + nm, Array.from({ length: n }, (_, i) => pgManifesto(c, pax.slice(i * 15, i * 15 + 15), i + 1, n, i * 15))); }
+      if (k === 'lista') janelaDoc('Lista do transporte — ' + nm, [pgListaTransporte(c, pax, ev)]);
+    }));
+  });
 }
 async function resumoSaude() {
   const sd = await api('GET', `/c/${S.clube}/saude`), com = sd.filter((x) => [x.alergias, x.medicacao, x.condicoes, x.restricoes_alim].some((v) => v && !/^nenhum/i.test(v)));
