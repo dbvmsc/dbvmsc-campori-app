@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.2.1';
+const VERSAO = '5.3';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -43,7 +43,7 @@ const delParticipante = (DB, cid, pid) => [
   DB.prepare('DELETE FROM participantes WHERE id=? AND clube_id=?').bind(pid, cid)];
 
 // ---- campos da ficha individual ----
-const FICHA_CAMPOS = ['nascimento', 'sexo', 'morada', 'escola_classe', 'enc_nome', 'enc_parentesco', 'enc_tel', 'enc_tel2', 'emerg_nome', 'emerg_tel',
+const FICHA_CAMPOS = ['bi', 'provincia', 'enc_bi', 'alerg_med', 'alerg_alim', 'alerg_insect', 'med_horario', 'vac_tetano', 'vac_tetano_data', 'vac_febre', 'vac_febre_data', 'nascimento', 'sexo', 'morada', 'escola_classe', 'enc_nome', 'enc_parentesco', 'enc_tel', 'enc_tel2', 'emerg_nome', 'emerg_tel',
   'tipo_sangue', 'alergias', 'medicacao', 'condicoes', 'restricoes_alim', 'sabe_nadar', 'obs_saude',
   'autoriza_tratamento', 'autoriza_imagem', 'autorizacao_entregue', 'ficha_entregue', 'data_entrega', 'recebido_por'];
 const FICHA_OBRIG_DBV = ['nascimento', 'enc_nome', 'enc_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes', 'autoriza_tratamento'];
@@ -89,7 +89,7 @@ async function metricas(DB, ids, coord = false) {
     DB.prepare(`SELECT p.clube_id, SUM(${VAL}) recebido_extra FROM contrib_pagas x JOIN participantes p ON p.id=x.participante_id JOIN contribuicoes k ON k.id=x.contribuicao_id WHERE p.clube_id IN (${q}) GROUP BY p.clube_id`).bind(...ids),
     DB.prepare(`SELECT clube_id, COUNT(*) itens FROM itens WHERE clube_id IN (${q}) GROUP BY clube_id`).bind(...ids),
     DB.prepare(`SELECT p.clube_id, COUNT(*) tem FROM itens_tem t JOIN participantes p ON p.id=t.participante_id JOIN itens i ON i.id=t.item_id WHERE p.clube_id IN (${q}) GROUP BY p.clube_id`).bind(...ids),
-    DB.prepare(`SELECT p.clube_id, COUNT(*) fichas FROM fichas f JOIN participantes p ON p.id=f.participante_id WHERE f.completa=1 AND p.clube_id IN (${q}) GROUP BY p.clube_id`).bind(...ids),
+    DB.prepare(`SELECT p.clube_id, COUNT(*) fichas FROM fichas f JOIN participantes p ON p.id=f.participante_id WHERE f.completa=1 AND COALESCE(p.desistiu,0)=0 AND p.clube_id IN (${q}) GROUP BY p.clube_id`).bind(...ids),
     DB.prepare(`SELECT clube_id, COUNT(*) rem_pend FROM remessas WHERE estado='pendente' AND clube_id IN (${q}) GROUP BY clube_id`).bind(...ids),
     DB.prepare(`SELECT clube_id, COALESCE(NULLIF(CASE WHEN instr(desist_motivo,' — ')>0 THEN substr(desist_motivo,1,instr(desist_motivo,' — ')-1) ELSE desist_motivo END,''),'Outro') motivo, COUNT(*) k FROM participantes WHERE desistiu=1 AND clube_id IN (${q}) GROUP BY clube_id, motivo`).bind(...ids),
   ]);
@@ -735,8 +735,8 @@ ${ctx}`;
     if (['fichas', 'saude'].includes(p[2])) {
       if (u.papel === 'regional') throw new E('As fichas individuais só são visíveis ao clube e à Missão', 403);
       if (p[2] === 'saude') {
-        const ps = (await DB.prepare("SELECT p.id, p.nome, p.categoria, p.nascimento, f.dados FROM participantes p LEFT JOIN fichas f ON f.participante_id=p.id WHERE p.clube_id=? ORDER BY p.categoria, p.nome").bind(c.id).all()).results;
-        return json(ps.map((x) => { const d = JSON.parse(x.dados || '{}'); return { id: x.id, nome: x.nome, categoria: x.categoria, nascimento: x.nascimento, tipo_sangue: d.tipo_sangue || '', alergias: d.alergias || '', medicacao: d.medicacao || '', condicoes: d.condicoes || '', restricoes_alim: d.restricoes_alim || '', sabe_nadar: d.sabe_nadar || '', emerg_nome: d.emerg_nome || d.enc_nome || '', emerg_tel: d.emerg_tel || d.enc_tel || '', tem_ficha: !!x.dados }; }));
+        const ps = (await DB.prepare("SELECT p.id, p.nome, p.categoria, p.nascimento, p.encarregado, p.telefone, p.desistiu, p.pago_transporte, p.transp_remessa, p.transp_validado, f.dados, f.completa FROM participantes p LEFT JOIN fichas f ON f.participante_id=p.id WHERE p.clube_id=? ORDER BY p.categoria, p.nome").bind(c.id).all()).results;
+        return json(ps.map((x) => { const d = JSON.parse(x.dados || '{}'); return { id: x.id, nome: x.nome, categoria: x.categoria, nascimento: x.nascimento, tipo_sangue: d.tipo_sangue || '', alergias: d.alergias || '', medicacao: d.medicacao || '', condicoes: d.condicoes || '', restricoes_alim: d.restricoes_alim || '', sabe_nadar: d.sabe_nadar || '', emerg_nome: d.emerg_nome || d.enc_nome || '', emerg_tel: d.emerg_tel || d.enc_tel || '', tem_ficha: !!x.dados, completa: x.completa || 0, desistiu: x.desistiu || 0, encarregado: x.encarregado || '', telefone: x.telefone || '', pago_transporte: x.pago_transporte || 0, transp_remessa: x.transp_remessa, transp_validado: x.transp_validado || 0, d: { ...d, enc_nome: d.enc_nome || x.encarregado || '', enc_tel: d.enc_tel || (x.categoria === 'Desbravador' ? x.telefone : '') || '' } }; }));
       }
       if (M === 'GET' && !p[3]) return json((await DB.prepare('SELECT f.participante_id, f.completa, f.atualizado_em, f.atualizado_por FROM fichas f JOIN participantes p ON p.id=f.participante_id WHERE p.clube_id=?').bind(c.id).all()).results);
       const pp = await DB.prepare('SELECT * FROM participantes WHERE id=? AND clube_id=?').bind(+p[3], c.id).first();
