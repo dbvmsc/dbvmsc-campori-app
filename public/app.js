@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.1';
+const VERSAO = '5.2.1';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -361,7 +361,7 @@ function info(p, { ks, its, ev }) {
 }
 async function ctxClube() {
   const [ps, ks, its, ms, en] = await Promise.all(['participantes', 'contribuicoes', 'itens', 'modelos', 'envios'].map((t) => api('GET', `/c/${S.clube}/${t}`)));
-  return { ps, ks, its, ms, en, ev: S.me.evento, hoje: S.me.hoje, clube: S.clubes.find((c) => c.id === S.clube)?.nome || '' };
+  return { ps: ps.filter((p) => !p.desistiu), ks, its, ms, en, ev: S.me.evento, hoje: S.me.hoje, clube: S.clubes.find((c) => c.id === S.clube)?.nome || '' };
 }
 const pessoal = (t) => /\{(encarregado|nome|pago|falta|total_falta|docs_falta|material_falta)\}/.test(t);
 V.pais = async (el) => {
@@ -519,7 +519,7 @@ V.visao = async (el) => {
     <div style="display:flex;gap:10px;margin-top:6px"><div style="flex:1"><small style="color:var(--mut)">Pago ${c.pct_pago}%</small><div class="bar ${c.pct_pago < 40 ? 'r' : c.pct_pago < 80 ? 'o' : ''}"><span style="width:${c.pct_pago}%"></span></div></div><div style="flex:1"><small style="color:var(--mut)">Checklist ${pct(c.feitas, c.total)}%</small><div class="bar ${pct(c.feitas, c.total) < 40 ? 'r' : 'o'}"><span style="width:${pct(c.feitas, c.total)}%"></span></div></div></div>
     <div>${c.pedidos ? `<span class="tag w">📨 ${c.pedidos} pedido(s)</span>` : ''}${c.alertas.map((a) => `<span class="tag no">${esc(a)}</span>`).join('')}</div></div>
     ${c.ct_tel || M ? `<div class="acoes">${botoesContacto(c.ct_nome, c.ct_tel, c.nome)}${M ? `<button class="acao gerir" data-dir="${c.id}">${IC.gerir}<span>Gerir</span></button>` : ''}</div>` : ''}</div>`).join('') || `<div class="empty">${reg || alertaF ? 'Nenhum clube com estes filtros.' : 'Sem clubes.'}</div>`}</div>
-  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
+  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
   $('#bu').oninput = (e) => { busca = e.target.value; filtraLinhas($('#lst'), busca); };
   if (busca) filtraLinhas($('#lst'), busca);
   if ($('#rg')) $('#rg').onchange = (e) => { reg = e.target.value; redesenhar(); };
@@ -527,7 +527,7 @@ V.visao = async (el) => {
   $('#ex').onclick = () => baixar('clubes_campori.csv', csv(['Região', 'Clube', 'Director (contacto)', 'Telefone', 'Acampantes', 'Desbravadores', 'Direcção', 'Desistiram', 'Vão', 'Tudo pago', '% pago', 'Sem autorização', 'Sem ficha', '% material', 'Checklist', 'Alertas'], f.map((c) => [c.regiao, c.nome, c.ct_nome, c.ct_tel, c.n, c.dbv, c.dir, c.desist, c.vao, c.pagos, c.pct_pago, c.sem_aut, c.sem_ficha, c.pct_material, `${c.feitas}/${c.total}`, c.alertas.join(' | ')])));
   el.querySelectorAll('.row[data-id]').forEach((r) => (r.onclick = (e) => { if (e.target.closest('a,button')) return; S.clube = +r.dataset.id; st.set('cs_clube', S.clube); location.hash = '#/clube/painel'; }));
   el.querySelectorAll('[data-dir]').forEach((b) => (b.onclick = () => mAcesso(ls.find((c) => c.id === +b.dataset.dir))));
-  if (M) { $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
+  if (M) { $('#al').onclick = () => mAcessosLote(ls); $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
   $('#pds').onclick = mPedidos; if ($('#vp')) $('#vp').onclick = mPedidos; $('#rms').onclick = mRemessas; if ($('#vr')) $('#vr').onclick = mRemessas;
   el.insertAdjacentHTML('beforeend', `<p class="sub noprint" style="text-align:center;margin-top:18px">${instalada() ? '' : '<a href="#" onclick="event.preventDefault();mInstalar()">📲 Instalar a app</a> · '}<a href="#" id="cs">Trocar a minha senha</a></p>`);
   $('#cs', el).onclick = (e) => { e.preventDefault(); mSenha(false); };
@@ -1050,9 +1050,42 @@ function mImportarTodos() {
       } catch (e) { toast(e.message, 1); b.disabled = false; b.textContent = 'Importar'; } };
   });
 }
+const msgAcesso = (nome, r, clube) => `Maranata, ${String(nome || '').split(' ')[0]}!\nO seu acesso à app do *Campori 2026*${clube ? ' (clube ' + clube + ')' : ''}:\n\n🔗 ${location.origin}\n👤 Login: ${r.login}\n🔑 Senha provisória: ${r.senha}\n\n1) Abra o link e entre com o login e a senha.\n2) A app pede uma senha nova: escolha uma e guarde-a.\n3) Toque em *Instalar a app* para a ter no telemóvel.\n4) Confirme os nomes do seu clube em *Acampantes*.\n\nO guia rápido está em *Mais → Documentos*. Dúvidas: responda a esta mensagem. Deus abençoe!`;
 function mostraSenha(nome, r, tel) {
   modal(`<h3>Acesso de ${esc(nome)}</h3><p>Endereço: <b>${location.host}</b><br>Login: <b>${esc(r.login)}</b><br>Senha provisória: <b style="font-size:22px">${esc(r.senha)}</b></p><p class="sub">No primeiro acesso é pedida uma senha nova.</p>
-   <div class="acts"><a class="btn green" target="_blank" rel="noopener" href="${wa(tel, `Maranata, ${nome.split(' ')[0]}!\nO seu acesso ao *Campori 2026*:\n${location.origin}\nLogin: ${r.login}\nSenha: ${r.senha}\n\n📲 Para ter a app no telemóvel: abra o link no Chrome (Android) ou no Safari (iPhone) e toque em *Instalar a app*.`)}">${IC.wa} Enviar por WhatsApp</a><button class="btn sec" onclick="fechar();render()">Fechar</button></div>`);
+   <div class="acts"><a class="btn green" target="_blank" rel="noopener" href="${wa(tel, msgAcesso(nome, r))}">${IC.wa} Enviar por WhatsApp</a><button class="btn sec" onclick="fechar();render()">Fechar</button></div>`);
+}
+// Missão: criar os acessos dos directores de uma vez (um pedido por clube, para não exceder os limites do servidor)
+function mAcessosLote(ls) {
+  const regs = [...new Set(ls.map((c) => c.regiao))].sort(); let rg = '';
+  const desenhar = () => {
+    const f = ls.filter((c) => !c.dir_id && (!rg || c.regiao === rg)), ok = f.filter((c) => c.contacto_nome && c.contacto_tel), sem = f.filter((c) => !(c.contacto_nome && c.contacto_tel));
+    $('.sheet').innerHTML = `<h3>Acessos em lote</h3><p class="sub">Cria o acesso do director de cada clube que ainda não tem, com o nome e o telefone guardados no contacto do clube. Cada um recebe uma senha provisória e tem de a trocar no primeiro acesso.</p>
+     <label>Região</label><select id="lr"><option value="">Todas as regiões</option>${regs.map((r) => `<option ${r === rg ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+     <div class="alert ok" style="margin-top:12px">✅ <b>${ok.length}</b> clube(s) prontos a receber acesso.</div>
+     ${sem.length ? `<div class="alert">⚠️ <b>${sem.length}</b> sem nome ou telefone do director (complete em ⚙️ Gerir → Contacto):<br><small>${sem.map((c) => esc(c.nome)).join(', ')}</small></div>` : ''}
+     <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button>${ok.length ? `<button class="btn" id="go">Criar ${ok.length} acesso(s)</button>` : ''}</div>`;
+    $('#lr').onchange = (e) => { rg = e.target.value; desenhar(); };
+    if ($('#go')) $('#go').onclick = () => criar(ok);
+  };
+  const criar = async (ok) => {
+    if (!confirm(`Criar ${ok.length} acesso(s) de directores?\n\nAs senhas só aparecem no fim: guarde a lista (Excel) e envie as mensagens.`)) return;
+    const res = [], err = [];
+    for (const [i, c] of ok.entries()) {
+      $('.sheet').innerHTML = `<h3>A criar acessos…</h3><p>${i + 1} de ${ok.length}: <b>${esc(c.nome)}</b></p><div class="bar"><span style="width:${pct(i, ok.length)}%"></span></div><p class="sub">Não feche esta janela.</p>`;
+      try { res.push({ c, r: await api('POST', '/contas', { nome: c.contacto_nome, telefone: c.contacto_tel, papel: 'director', clube_id: c.id }) }); }
+      catch (e) { err.push({ c, e: e.message }); }
+    }
+    CACHE.clear?.();
+    $('.sheet').innerHTML = `<h3>Acessos criados: ${res.length}</h3><p class="sub">⚠️ As senhas só aparecem agora. <b>Baixe a lista</b> e envie a mensagem a cada director (cada botão abre o WhatsApp com a mensagem pronta).</p>
+     ${err.length ? `<div class="alert">Não foi possível criar ${err.length}:<br><small>${err.map((x) => `${esc(x.c.nome)}: ${esc(x.e)}`).join('<br>')}</small></div>` : ''}
+     <div class="acts" style="margin-top:0"><button class="btn gold" id="xl">${IC.csv} Baixar lista com as senhas</button></div>
+     <div class="list">${res.map(({ c, r }, i) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(c.nome)}</b><small>${esc(c.regiao)} · ${esc(c.contacto_nome)} · ${esc(r.login)} · senha <b>${esc(r.senha)}</b></small></div><a class="acao wa" data-i="${i}" target="_blank" rel="noopener" href="${wa(c.contacto_tel, msgAcesso(c.contacto_nome, r, c.nome))}">${IC.wa}<span>Enviar</span></a></div>`).join('')}</div>
+     <div class="acts"><button class="btn sec" onclick="fechar();renderTudo()">Fechar</button></div>`;
+    $('#xl').onclick = () => baixar('acessos_directores.csv', csv(['Região', 'Clube', 'Director', 'Telefone', 'Login', 'Senha provisória', 'Link'], res.map(({ c, r }) => [c.regiao, c.nome, c.contacto_nome, c.contacto_tel, r.login, r.senha, location.origin])));
+    $('.sheet').querySelectorAll('[data-i]').forEach((a) => a.addEventListener('click', () => { a.style.opacity = '.45'; a.querySelector('span').textContent = 'Enviado'; }));
+  };
+  modal('', () => desenhar());
 }
 async function mAcesso(c) {
   const regs = await api('GET', '/regioes'), cc = S.clubes.find((x) => x.id === c.id) || {};
