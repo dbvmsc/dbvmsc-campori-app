@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14304F">
+<title>Avaliação de Classes – MSC</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--navy:#14304F;--gold:#E3A81B;--bg:#F2F4F7;--card:#fff;--ink:#1B2430;--mut:#5A6573;--line:#D9DEE5;
+--ok:#2E7D32;--okl:#E2F1E1;--wa:#9A6A00;--wal:#FDF1D3;--ba:#B3312A;--bal:#F8E2E0;--cc:#14304F}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--navy);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;position:sticky;top:0;z-index:5}
+header .t{font-weight:800;font-size:1.05rem}
+header .s{font-size:.8rem;opacity:.8}
+.net{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:.82rem;flex-wrap:wrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#7CCB80;display:inline-block}
+.off .dot{background:#F2A65A}
+.net button{margin-left:auto;background:var(--gold);color:var(--navy);border:0;border-radius:999px;padding:5px 12px;font-weight:700;font-size:.8rem}
+main{max-width:680px;margin:0 auto;padding:12px 12px 130px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+h2{font-size:1rem;margin:0 0 10px;color:var(--navy)}
+h3{font-size:.95rem;margin:14px 0 6px;color:var(--cc)}
+label{display:block;font-size:.82rem;color:var(--mut);margin:8px 0 3px}
+input,textarea,select{width:100%;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 11px}
+input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+.g2c{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.btn{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 14px;cursor:pointer}
+.pri{background:var(--navy);color:#fff}.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.del{background:#fff;color:var(--ba);border:1px solid var(--ba)}
+.full{width:100%}
+.row{display:flex;gap:10px;margin-top:12px}.row .btn{flex:1}
+.muted{color:var(--mut);font-size:.85rem}
+.hidden{display:none!important}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.chip{border:2px solid var(--c);color:var(--c);background:#fff;border-radius:12px;padding:10px 4px;font-weight:800;font-size:.9rem;text-align:center}
+.chip[aria-pressed=true]{background:var(--c);color:#fff}
+.chip.guia[aria-pressed=true]{color:#2E2205}
+.it{border-top:1px solid var(--line);padding:10px 0}
+.it:first-child{border-top:0}
+.it .h{display:flex;gap:10px;align-items:flex-start}
+.it .h input{width:22px;height:22px;flex:0 0 22px;margin-top:2px;accent-color:var(--cc)}
+.it .n{font-weight:700}
+.it .q{font-size:.85rem;color:var(--mut)}
+.seg{display:flex;margin:8px 0 0 32px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;font:inherit;font-weight:700;background:#fff;border:0;border-left:1px solid var(--line);padding:9px 0;color:var(--ink)}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--cc);color:#fff}
+.cnt{float:right;font-size:.8rem;font-weight:700;color:var(--cc)}
+.ck{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px dashed var(--line);font-size:.92rem}
+.ck:first-of-type{border-top:0}
+.ck input{width:20px;height:20px;flex:0 0 20px;margin-top:1px;accent-color:var(--cc)}
+.ck span{flex:1}.ck b{color:var(--cc);white-space:nowrap}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:.78rem;font-weight:800;white-space:nowrap}
+.p-ok{background:var(--okl);color:var(--ok)}.p-ba{background:var(--bal);color:var(--ba)}.p-mid{background:#E9ECF0;color:var(--mut)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;gap:10px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.list .bar{width:6px;align-self:stretch;border-radius:3px;background:var(--c)}
+.list .b{all:unset;flex:1;min-width:0;cursor:pointer}
+.list .nm{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .sb{font-size:.8rem;color:var(--mut)}
+.sync{font-size:.75rem;color:var(--mut);white-space:nowrap}
+.foot{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:6}
+.foot .in{max-width:680px;margin:0 auto;display:flex;gap:12px;align-items:center}
+.score{font-weight:900;font-size:1.9rem;line-height:1;color:var(--cc);min-width:3.4ch}
+.score small{font-size:.8rem;color:var(--mut);font-weight:600}
+.foot .btn{flex:1}
+.parts{font-size:.75rem;color:var(--mut)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;font-size:.9rem;z-index:20;max-width:90%;text-align:center}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
+.kpi div{background:var(--bg);border-radius:10px;padding:10px;text-align:center;font-size:.78rem;color:var(--mut)}
+.kpi b{display:block;font-size:1.4rem;color:var(--navy)}
+.banner{background:var(--wal);color:var(--wa);border-radius:12px;padding:10px 12px;font-size:.88rem;margin-bottom:12px}
+/* impressão */
+#print{display:none}
+@media print{
+  body{background:#fff}
+  header,main,.foot,.toast{display:none!important}
+  #print{display:block;font-size:10pt;color:#000}
+  #print h1{font-size:13pt;margin:0 0 2mm}
+  #print table{width:100%;border-collapse:collapse;margin:3mm 0 6mm}
+  #print th,#print td{border:1px solid #888;padding:1.5mm 2mm;text-align:left;font-size:9pt}
+  #print th{background:#e8edf3}
+  @page{size:A4 landscape;margin:12mm}
+}
+
+.contagem{padding:10px 16px;text-align:center;font-weight:700;font-size:.92rem;line-height:1.35}
+.contagem .rel{display:inline-block;margin-top:4px;font-size:1.35rem;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.cnt-teste{background:#FFF4D6;color:#6B4200;border-bottom:3px solid #E3A81B}
+.cnt-papel{background:#E8F0FB;color:#14304F;border-bottom:3px solid #14304F}
+.cnt-fechado{background:#FDECEA;color:#8A1F17;border-bottom:3px solid #B3312A}
+.cnt-real{background:#E6F4EA;color:#1E5E2A;border-bottom:3px solid #2E7D32}
+</style>
+</head>
+<body>
+<header>
+  <div class="t">Avaliação de Transição de Classe</div>
+  <div class="s">Desbravadores MSC · relatório do avaliador</div>
+  <div class="net" id="net"><span class="dot"></span><span id="netTxt">A verificar ligação…</span><button id="btnSync" type="button">Enviar agora</button></div>
+</header>
+<div id="contagem" class="contagem" role="status"></div>
+
+<main>
+  <div id="cfgWarn" class="banner hidden">Falta configurar o endereço do servidor (config.js). Os dados ficam guardados neste telemóvel até lá.</div>
+
+  <!-- 0. ACESSO (depois do dia da avaliação) -->
+  <section id="vChave" class="card hidden">
+    <h2>Acesso restrito</h2>
+    <p class="muted" id="chMsg">O dia da avaliação terminou. Para transcrever as pautas em papel, escreva a palavra-passe do regional. Cada palavra-passe só dá acesso à sua região.</p>
+    <label for="chIn">Palavra-passe</label>
+    <input id="chIn" type="password" autocomplete="off" autocapitalize="none">
+    <button class="btn pri full" style="margin-top:14px" id="chOk" type="button">Entrar</button>
+    <p id="chErr" style="color:#B3312A;font-weight:700;margin:10px 0 0"></p>
+  </section>
+
+  <!-- 1. SESSÃO -->
+  <section id="vSess" class="card hidden">
+    <h2>1. Dados da sessão</h2>
+    <p class="muted" style="margin:0 0 4px">Preencha uma vez por clube. Pode trabalhar sem internet: tudo fica guardado e é enviado quando houver rede.</p>
+    <div class="g2c">
+      <div><label for="fRegiao">Região</label><select id="fRegiao"></select></div>
+      <div><label for="fDistrito">Distrito</label><input id="fDistrito" autocomplete="off"></div>
+    </div>
+    <label for="fIgreja">Igreja</label><select id="fIgreja"></select>
+    <input id="fIgrejaOutra" class="hidden" style="margin-top:6px" placeholder="Escreva o nome da igreja" autocomplete="off">
+    <label for="fClube">Clube</label><input id="fClube" list="dlClube" autocomplete="off">
+    <datalist id="dlClube"></datalist>
+    <div class="g2c">
+      <div><label for="fData">Data</label><input id="fData" type="date"></div>
+      <div><label for="fTel">Telefone do avaliador</label><input id="fTel" type="tel" inputmode="tel" autocomplete="tel"></div>
+    </div>
+    <label for="fAval">Nome do avaliador</label><input id="fAval" autocomplete="name">
+    <input id="fChaveEnv" type="hidden">
+    <p id="chQuem" class="muted hidden" style="margin:12px 0 0"></p>
+        <button class="btn pri full" style="margin-top:14px" id="btnSessOk" type="button">Começar a avaliar</button>
+  </section>
+
+  <!-- 2. LISTA -->
+  <section id="vList" class="hidden">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+        <div><h2 style="margin:0" id="sessTit"></h2><div class="muted" id="sessSub"></div></div>
+        <button class="btn sec" style="padding:7px 12px;font-size:.85rem" id="btnEditSess" type="button">Editar</button>
+      </div>
+      <div class="muted" id="sessIns" style="margin-top:8px"></div>
+      <div class="kpi" style="margin-top:10px"><div><b id="kAv">0</b>avaliados</div><div><b id="kOk" style="color:var(--ok)">0</b>transitam</div><div><b id="kNo" style="color:var(--ba)">0</b>não transitam</div></div>
+    </div>
+    <div class="card">
+      <h2>2. Desbravadores avaliados</h2>
+      <ul class="list" id="list"></ul>
+      <button class="btn pri full" style="margin-top:10px" id="btnNovo" type="button">+ Avaliar Desbravador</button>
+    </div>
+    <div class="card">
+      <h2>3. Fechar o relatório do dia</h2>
+      <label for="fDir">Director do clube</label><input id="fDir" autocomplete="off">
+      <label for="fReg2">Regional (se esteve presente)</label><input id="fReg2" autocomplete="off">
+      <label for="fObsG">Observações gerais</label><textarea id="fObsG" rows="3" placeholder="Dificuldades, materiais em falta, casos especiais"></textarea>
+      <div class="row">
+        <button class="btn pri" id="btnFechar" type="button">Fechar e enviar</button>
+        <button class="btn sec" id="btnPrint" type="button">Imprimir / PDF</button>
+      </div>
+      <p class="muted" id="fechoInfo" style="margin:8px 0 0"></p>
+      <button class="btn sec full" style="margin-top:10px" id="btnNovaSess" type="button">Avaliar outro clube</button>
+    </div>
+  </section>
+
+  <!-- 3. FORMULÁRIO -->
+  <section id="vForm" class="hidden">
+    <div class="card">
+      <h2 id="formTit">Avaliar Desbravador</h2>
+      <label for="dNome">Nome completo do Desbravador</label><input id="dNome" autocomplete="off">
+      <label>Classe</label>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div id="formClasse" class="hidden">
+      <div class="card">
+        <h2>Grupo 1 · Desbravador <span class="cnt" id="g1cnt"></span></h2>
+        <p class="muted" style="margin:0 0 4px">Escolha 6 itens (o item 1 é obrigatório). Cada um vale 15: 15 completo · 10 quase · 5 parcial · 0 não sabe. Sem material, aceite a explicação oral.</p>
+        <div id="g1"></div>
+      </div>
+      <div class="card">
+        <h2>Grupo 2 · Declarado pelo instrutor</h2>
+        <p class="muted" style="margin:0 0 4px">Marque as actividades em que o Desbravador participou. Os 10 pontos são repartidos; se faltar uma, perde só essa parte.</p>
+        <div id="g2"></div>
+      </div>
+      <div class="card">
+        <h2>Mistos · só registo</h2>
+        <p class="muted" style="margin:0 0 4px">Não contam para a nota.</p>
+        <div id="mx"></div>
+        <label for="dObs">Observações</label><textarea id="dObs" rows="2"></textarea>
+        <div class="row">
+          <button class="btn sec" id="btnVoltar" type="button">Voltar</button>
+          <button class="btn del hidden" id="btnApagar" type="button">Apagar</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="foot hidden" id="foot"><div class="in">
+  <div><div class="score" id="sc">–<small>/100</small></div><div class="parts" id="scParts"></div></div>
+  <span class="pill p-mid" id="res">Incompleto</span>
+  <button class="btn pri" id="btnGuardar" type="button">Guardar</button>
+</div></div>
+<div class="toast hidden" id="toast" role="status"></div>
+<div id="print"></div>
+
+<script>
+// Fases (horas UTC; Angola = UTC+1):
+//  até 29/11 08h30 = teste · 29/11 08h30–23h59 = avaliação oficial (registo livre)
+//  30/11 00h00 – 2/12 23h59 = só com palavra-passe do regional · depois = link fechado
+const INICIO_AVAL = Date.parse("2026-11-29T07:30:00Z");
+const FIM_DIA     = Date.parse("2026-11-29T23:00:00Z");
+const FECHO_LINK  = Date.parse("2026-12-02T23:00:00Z");
+function falta(ms){ const t=Math.floor(ms/1000), d=Math.floor(t/86400), h=Math.floor(t%86400/3600), m=Math.floor(t%3600/60), s=t%60, p=n=>String(n).padStart(2,"0");
+  return (d? d+(d>1?" dias ":" dia ") : "")+p(h)+":"+p(m)+":"+p(s); }
+function contagem(){
+  const el = document.getElementById("contagem"); if (!el) return;
+  const n = Date.now(); let cls, html;
+  if (n < INICIO_AVAL){ cls="cnt-teste"; html=`MODO DE TESTE · Tudo o que registar agora será eliminado às 08h30 de domingo, 29/11.<br><span class="rel">Faltam ${falta(INICIO_AVAL-n)}</span>`; }
+  else if (n < FIM_DIA){ cls="cnt-real"; html=`AVALIAÇÃO OFICIAL · Tudo o que registar conta para os resultados. À meia-noite, o registo sem palavra-passe fecha.<br><span class="rel">Registo livre fecha em ${falta(FIM_DIA-n)}</span>`; }
+  else if (n < FECHO_LINK){ cls="cnt-papel"; html=`PAUTAS EM PAPEL · Só com a palavra-passe do regional. O link fecha na quarta-feira, 2/12, às 23h59.<br><span class="rel">O link fecha em ${falta(FECHO_LINK-n)}</span>`; }
+  else { cls="cnt-fechado"; html=`LINK FECHADO · O prazo terminou na quarta-feira, 2/12, às 23h59. Só a coordenação da Missão pode registar.`; }
+  el.className = "contagem "+cls; el.innerHTML = html;
+}
+contagem(); setInterval(contagem, 1000);
+</script>
+<script src="config.js"></script>
+<script src="classes.js"></script>
+<script src="inscritos.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => (n==null||isNaN(n)) ? "–" : String(Math.round(n*10)/10).replace(".", ",");
+const CL = Object.fromEntries(CLASSES.map(c => [c.nome, c]));
+const K_SESS="aval26-sessao", K_RECS="aval26-registos";
+const ler = (k,d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch(e){ return d; } };
+const gravar = (k,v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){ toast("Memória cheia: envie os dados."); } };
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2));
+let sess = ler(K_SESS, null);
+let recs = ler(K_RECS, []);
+let ed = null;           // registo em edição
+const apiOk = typeof API_URL==="string" && !/SEU-NOME/.test(API_URL);
+
+/* ---------- utilitários ---------- */
+const lerChaveEnv = () => { try { return localStorage.getItem("aval26-chave-env") || ""; } catch(e){ return ""; } };
+const gravarChaveEnv = v => { try { localStorage.setItem("aval26-chave-env", v); } catch(e){} const f=document.getElementById("fChaveEnv"); if (f) f.value = v; };
+let tT; function toast(t){ const e=$("toast"); e.textContent=t; e.classList.remove("hidden"); clearTimeout(tT); tT=setTimeout(()=>e.classList.add("hidden"),2800); }
+function show(v){ ["vChave","vSess","vList","vForm"].forEach(x=>$(x).classList.toggle("hidden",x!==v)); $("foot").classList.toggle("hidden",v!=="vForm"); window.scrollTo(0,0); }
+const chaveSess = s => [s.regiao,s.clube,s.data].map(x=>(x||"").trim().toLowerCase()).join("|");
+function setCor(c){ document.documentElement.style.setProperty("--cc", c || "#14304F"); }
+
+/* ---------- cálculo ---------- */
+function calc(r){
+  const c = CL[r.classe]; if(!c) return {g1:null,g2:null,total:null,completo:false};
+  const esc = Object.entries(r.g1||{});
+  const completo = esc.length===6 && esc.every(([,v])=>v!==null && v!==undefined) && (r.g1||{})[0]!==undefined;
+  const g1 = esc.reduce((s,[,v])=>s+(v||0),0);
+  const n = c.g2.length, feitas = (r.g2||[]).filter(Boolean).length;
+  const g2 = Math.round(10*feitas/n*10)/10;
+  const total = Math.round((g1+g2)*10)/10;
+  return {g1,g2,total,completo};
+}
+const resultado = r => { const x=calc(r); return !x.completo ? "Incompleto" : (x.total>=NOTA_MINIMA ? "Transita" : "Não transita"); };
+const pillCls = t => t==="Transita"?"p-ok":t==="Não transita"?"p-ba":"p-mid";
+
+/* ---------- sessão ---------- */
+const REGS = [...new Set(IGREJAS.map(x=>x.r))].sort((a,b)=>a.localeCompare(b,"pt"));
+const OUTRA = "__outra";
+const opt = (v,t,sel) => { const o=document.createElement("option"); o.value=v; o.textContent=t; if(sel) o.selected=true; return o; };
+function encherIgrejas(reg, igreja){
+  const sel=$("fIgreja"); sel.textContent="";
+  sel.appendChild(opt("", reg ? "— escolha a igreja —" : "— escolha primeiro a região —"));
+  const L = IGREJAS.filter(x=>x.r===reg).sort((a,b)=>a.i.localeCompare(b.i,"pt"));
+  let achou=false;
+  L.forEach(x=>{ const t=x.i+(x.c.length?` · ${x.c.join(" / ")}`:""); const o=opt(x.i,t,x.i===igreja); if(x.i===igreja) achou=true; sel.appendChild(o); });
+  if (reg) sel.appendChild(opt(OUTRA,"Outra igreja (não está na lista)", !!igreja && !achou));
+  $("fIgrejaOutra").classList.toggle("hidden", !(igreja && !achou));
+  if (igreja && !achou) $("fIgrejaOutra").value = igreja;
+}
+function igrejaEscolhida(){ const v=$("fIgreja").value; return v===OUTRA ? $("fIgrejaOutra").value.trim() : v; }
+const ref = (reg, igreja) => IGREJAS.find(x=>x.r===reg && x.i===igreja);
+function sugerirClube(forcar){
+  const R = ref($("fRegiao").value, igrejaEscolhida());
+  $("dlClube").innerHTML = R ? R.c.map(c=>`<option value="${c.replace(/"/g,"&quot;")}">`).join("") : "";
+  if (R && R.c.length && (forcar || !$("fClube").value)) $("fClube").value = R.c[0];
+}
+(function initSess(){
+  const s = sess || {};
+  const sel=$("fRegiao"); sel.appendChild(opt("","— escolha a região —")); REGS.forEach(r=>sel.appendChild(opt(r,r,r===s.regiao)));
+  encherIgrejas(s.regiao||"", s.igreja||"");
+  $("fDistrito").value=s.distrito||""; $("fClube").value=s.clube||""; $("fData").value=s.data||new Date().toISOString().slice(0,10);
+  $("fAval").value=s.avaliador||""; $("fTel").value=s.telefone||"";
+  sugerirClube(false);
+})();
+$("fRegiao").onchange = () => { encherIgrejas($("fRegiao").value, ""); $("fClube").value=""; sugerirClube(true); };
+$("fIgreja").onchange = () => { const o=$("fIgreja").value===OUTRA; $("fIgrejaOutra").classList.toggle("hidden",!o); if(o){ $("fClube").value=""; $("fIgrejaOutra").focus(); } sugerirClube(true); };
+$("fChaveEnv").value = lerChaveEnv();
+
+/* ---------- acesso com palavra-passe (depois do dia da avaliação) ---------- */
+const K_ACESSO = "aval26-acesso";
+let ACESSO = ler(K_ACESSO, null);           // {chave, regiao, missao}
+const precisaChave = () => Date.now() >= FIM_DIA;
+async function validarChave(k){
+  const r = await fetch(API_URL+"/api/chave", {headers:{"X-Chave":k}});
+  const j = await r.json().catch(()=>({}));
+  if (!r.ok) { const e = new Error(j.erro || "Palavra-passe errada."); e.recusa = true; throw e; }
+  return j;
+}
+function sairAcesso(){ ACESSO=null; try{ localStorage.removeItem(K_ACESSO); }catch(e){} gravarChaveEnv(""); $("chIn").value=""; arrancar(); }
+function aplicarAcesso(){
+  const sel = $("fRegiao"), q = $("chQuem");
+  if (!ACESSO){ sel.disabled=false; q.classList.add("hidden"); return; }
+  q.classList.remove("hidden");
+  q.innerHTML = (ACESSO.missao ? "Acesso da <b>Missão</b> (todas as regiões)." : `Acesso do regional: <b>${ACESSO.regiao}</b>.`)+' <a href="#" id="chSair">Sair</a>';
+  $("chSair").onclick = e => { e.preventDefault(); sairAcesso(); };
+  if (ACESSO.missao){ sel.disabled=false; return; }
+  if (sel.value !== ACESSO.regiao){ sel.value = ACESSO.regiao; encherIgrejas(ACESSO.regiao, ""); $("fClube").value=""; sugerirClube(true); }
+  sel.disabled = true;
+}
+function arrancar(){
+  if (precisaChave() && !ACESSO){ $("chErr").textContent=""; show("vChave"); return; }
+  aplicarAcesso();
+  const daRegiao = !ACESSO || ACESSO.missao || (sess && sess.regiao===ACESSO.regiao);
+  if (sess && sess.clube && daRegiao){ renderList(); show("vList"); } else show("vSess");
+}
+$("chOk").onclick = async () => {
+  const k = $("chIn").value.trim(); $("chErr").textContent = "";
+  if (!k){ $("chErr").textContent = "Escreva a palavra-passe."; return; }
+  if (!navigator.onLine || !apiOk){ $("chErr").textContent = "Precisa de internet para validar a palavra-passe."; return; }
+  $("chOk").disabled = true;
+  try { const j = await validarChave(k); ACESSO = {chave:k, regiao:j.regiao||null, missao:!!j.missao}; gravar(K_ACESSO, ACESSO); gravarChaveEnv(k); arrancar(); }
+  catch(e){ $("chErr").textContent = e.recusa ? e.message : "Não foi possível ligar ao servidor. Tente de novo."; }
+  finally { $("chOk").disabled = false; }
+};
+$("chIn").onkeydown = e => { if (e.key==="Enter") $("chOk").click(); };
+// confirmar de novo em silêncio (palavra-passe mudada ou prazo terminado → volta a pedir)
+if (ACESSO && navigator.onLine && apiOk) validarChave(ACESSO.chave).catch(e => { if (e.recusa) sairAcesso(); });
+
+$("btnSessOk").onclick = () => {
+  if (precisaChave() && !ACESSO){ arrancar(); return; }
+  const s = {regiao:$("fRegiao").value.trim(), distrito:$("fDistrito").value.trim(), igreja:igrejaEscolhida(),
+    clube:$("fClube").value.trim(), data:$("fData").value, avaliador:$("fAval").value.trim(), telefone:$("fTel").value.trim()};
+  const falta = [["regiao","Região"],["igreja","Igreja"],["clube","Clube"],["data","Data"],["avaliador","Nome do avaliador"]].filter(([k])=>!s[k]).map(([,l])=>l);
+  if (falta.length) { toast("Preencha: "+falta.join(", ")); return; }
+  const antes = sess ? chaveSess(sess) : null;
+  sess = s; gravar(K_SESS, sess);
+  // se só editou os dados da mesma sessão, actualiza os registos já feitos
+  if (antes) recs.forEach(r => { if (r.sessaoId===antes) { r.sessao={...s}; r.sessaoId=chaveSess(s); r.enviado=false; } });
+  gravar(K_RECS, recs); renderList(); show("vList"); sincronizar();
+};
+$("btnEditSess").onclick = () => show("vSess");
+$("btnNovaSess").onclick = () => {
+  if (!confirm("Avaliar outro clube? Os registos deste clube continuam guardados e serão enviados.")) return;
+  const a = sess ? {avaliador:sess.avaliador, telefone:sess.telefone, regiao:sess.regiao, data:sess.data} : {};
+  sess = null; gravar(K_SESS, null);
+  $("fDistrito").value=""; $("fClube").value="";
+  $("fRegiao").value=a.regiao||""; encherIgrejas(a.regiao||"", ""); $("fAval").value=a.avaliador||""; $("fTel").value=a.telefone||""; $("fData").value=a.data||new Date().toISOString().slice(0,10);
+  $("fDir").value=""; $("fReg2").value=""; $("fObsG").value="";
+  show("vSess");
+};
+
+/* ---------- lista ---------- */
+const ehTeste = r => { const a = r.atualizado||""; return Date.now() >= INICIO_AVAL && a >= "2026-11-27" && a < "2026-11-29T07:30:00"; };
+const desta = () => recs.filter(r => r.tipo==="desbravador" && !r.apagado && !ehTeste(r) && sess && r.sessaoId===chaveSess(sess));
+function renderList(){
+  if (!sess) return;
+  $("sessTit").textContent = sess.clube;
+  $("sessSub").textContent = [sess.igreja, sess.distrito, sess.regiao, sess.data.split("-").reverse().join("/")].filter(Boolean).join(" · ");
+  const L = desta().sort((a,b)=> CLASSES.findIndex(c=>c.nome===a.classe)-CLASSES.findIndex(c=>c.nome===b.classe) || a.nome.localeCompare(b.nome,"pt"));
+  const R = ref(sess.regiao, sess.igreja);
+  $("sessIns").textContent = R ? "Inscritos: "+R.n.reduce((a,b)=>a+b,0)+" ("+CLASSES.map((c,i)=>`${c.nome} ${L.filter(r=>r.classe===c.nome).length}/${R.n[i]}`).join(" · ")+")" : "Igreja fora da lista de inscrições.";
+  $("kAv").textContent=L.length; $("kOk").textContent=L.filter(r=>r.resultado==="Transita").length; $("kNo").textContent=L.filter(r=>r.resultado==="Não transita").length;
+  const ul=$("list"); ul.textContent="";
+  if (!L.length) ul.innerHTML='<li class="muted">Ainda ninguém avaliado neste clube.</li>';
+  for (const r of L){
+    const li=document.createElement("li"); li.style.setProperty("--c", CL[r.classe].cor);
+    const bar=document.createElement("span"); bar.className="bar";
+    const b=document.createElement("button"); b.className="b"; b.type="button";
+    const nm=document.createElement("span"); nm.className="nm"; nm.textContent=r.nome;
+    const sb=document.createElement("span"); sb.className="sb"; sb.textContent=`${r.classe} · ${fmt(r.total)} pontos`;
+    b.append(nm,sb); b.onclick=()=>abrir(r);
+    const p=document.createElement("span"); p.className="pill "+pillCls(r.resultado); p.textContent=r.resultado;
+    const sy=document.createElement("span"); sy.className="sync"; sy.textContent = r.enviado ? "✓" : "⏳"; sy.title = r.enviado ? "Enviado" : "Por enviar";
+    li.append(bar,b,p,sy); ul.appendChild(li);
+  }
+  const rel = recs.find(r=>r.tipo==="relatorio" && r.sessaoId===chaveSess(sess));
+  if (rel){ $("fDir").value=rel.director||""; $("fReg2").value=rel.regional||""; $("fObsG").value=rel.obs||"";
+    $("fechoInfo").textContent = rel.enviado ? "Relatório fechado e enviado. Pode corrigir e voltar a enviar." : "Relatório fechado; será enviado quando houver rede."; }
+  else $("fechoInfo").textContent = "";
+}
+
+/* ---------- formulário ---------- */
+function abrir(r){
+  ed = r ? JSON.parse(JSON.stringify(r)) : {id:uid(), tipo:"desbravador", nome:"", classe:null, g1:{}, g2:[], mistos:[], obs:""};
+  $("formTit").textContent = r ? "Editar avaliação" : "Avaliar Desbravador";
+  $("dNome").value = ed.nome; $("dObs").value = ed.obs || "";
+  $("btnApagar").classList.toggle("hidden", !r);
+  renderChips(); renderClasse(); show("vForm");
+}
+$("btnNovo").onclick = () => abrir(null);
+$("btnVoltar").onclick = () => { renderList(); show("vList"); };
+$("dNome").oninput = e => ed.nome = e.target.value;
+$("dObs").oninput = e => ed.obs = e.target.value;
+function renderChips(){
+  const box=$("chips"); box.textContent="";
+  for (const c of CLASSES){
+    const b=document.createElement("button"); b.type="button"; b.className="chip"+(c.nome==="Guia"?" guia":""); const Rr=sess&&ref(sess.regiao,sess.igreja); const ni=Rr?Rr.n[CLASSES.indexOf(c)]:null; b.innerHTML=c.nome+(ni!=null?`<br><small style="font-weight:600;opacity:.85">${ni} inscritos</small>`:"");
+    b.style.setProperty("--c", c.nome==="Guia" ? "#C9951E" : c.cor); b.setAttribute("aria-pressed", ed.classe===c.nome);
+    b.onclick=()=>{ if(ed.classe===c.nome) return;
+      if (ed.classe && Object.keys(ed.g1).length && !confirm("Mudar de classe apaga as notas já dadas. Continuar?")) return;
+      ed.classe=c.nome; ed.g1={0:null};
+      // grupo 2: sugere o mesmo que o último Desbravador desta classe neste clube
+      const ult = desta().filter(x=>x.classe===c.nome).sort((a,b)=>(b.atualizado||"").localeCompare(a.atualizado||""))[0];
+      ed.g2 = ult ? [...ult.g2] : c.g2.map(()=>false);
+      ed.mistos = c.mistos.map(()=>false);
+      renderChips(); renderClasse(); };
+    box.appendChild(b);
+  }
+}
+function renderClasse(){
+  const c = CL[ed.classe]; $("formClasse").classList.toggle("hidden", !c); setCor(c && c.cor);
+  if (!c){ atualizarTotal(); return; }
+  if (ed.g1[0]===undefined) ed.g1[0]=null;
+  const nEsc = Object.keys(ed.g1).length;
+  $("g1cnt").textContent = `${nEsc}/6 escolhidos`;
+  const g1=$("g1"); g1.textContent="";
+  c.g1.forEach((it,i)=>{
+    const sel = ed.g1[i]!==undefined;
+    const d=document.createElement("div"); d.className="it";
+    const h=document.createElement("label"); h.className="h";
+    const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=sel; cb.disabled = i===0 || (!sel && nEsc>=6);
+    cb.onchange=()=>{ if(cb.checked) ed.g1[i]=null; else delete ed.g1[i]; renderClasse(); };
+    const t=document.createElement("span");
+    t.innerHTML=`<span class="n">${i+1}. ${it.item}</span> <span class="q">(${it.ref})</span><br><span class="q">${it.pede}</span>`;
+    h.append(cb,t); d.appendChild(h);
+    if (sel){
+      const s=document.createElement("div"); s.className="seg";
+      for (const v of [15,10,5,0]){ const b=document.createElement("button"); b.type="button"; b.textContent=v; b.setAttribute("aria-pressed", ed.g1[i]===v);
+        b.onclick=()=>{ ed.g1[i]=v; renderClasse(); }; s.appendChild(b); }
+      d.appendChild(s);
+    }
+    g1.appendChild(d);
+  });
+  const pv = 10/c.g2.length;
+  const ck = (box, arr, labels, pts) => { box.textContent=""; labels.forEach((l,i)=>{ const w=document.createElement("label"); w.className="ck";
+      const x=document.createElement("input"); x.type="checkbox"; x.checked=!!arr[i]; x.onchange=()=>{ arr[i]=x.checked; atualizarTotal(); };
+      const s=document.createElement("span"); s.textContent=l; w.append(x,s);
+      if (pts){ const b=document.createElement("b"); b.textContent="+"+fmt(pv); w.appendChild(b); }
+      box.appendChild(w); }); };
+  ck($("g2"), ed.g2, c.g2, true);
+  ck($("mx"), ed.mistos, c.mistos, false);
+  atualizarTotal();
+}
+function atualizarTotal(){
+  const x = calc(ed), res = resultado(ed);
+  $("sc").innerHTML = (ed.classe ? fmt(x.total) : "–") + "<small>/100</small>";
+  $("scParts").textContent = ed.classe ? `G1 ${fmt(x.g1)}/90 · G2 ${fmt(x.g2)}/10` : "";
+  $("res").className = "pill "+pillCls(res); $("res").textContent = res;
+}
+$("btnGuardar").onclick = () => {
+  ed.nome = $("dNome").value.trim();
+  if (!ed.nome){ toast("Escreva o nome do Desbravador."); $("dNome").focus(); return; }
+  if (!ed.classe){ toast("Escolha a classe."); return; }
+  const x = calc(ed);
+  if (!x.completo){ toast("Escolha 6 itens no Grupo 1 e dê nota a todos."); return; }
+  const nN = t => String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const igual = recs.find(r => r.tipo==="desbravador" && !r.apagado && r.id!==ed.id && r.classe===ed.classe && nN(r.nome)===nN(ed.nome)
+                 && r.sessao && nN(r.sessao.igreja)===nN(sess.igreja));
+  if (igual && !confirm(`Já existe uma avaliação de «${igual.nome}» (${igual.classe}) nesta igreja, com ${igual.total} pontos.\n\nSe for o mesmo Desbravador, carregue em Cancelar e abra o registo que já existe para o corrigir.\n\nGuardar mesmo assim?`)) return;
+  Object.assign(ed, {g1pts:x.g1, g2pts:x.g2, total:x.total, resultado:resultado(ed), sessao:{...sess}, sessaoId:chaveSess(sess),
+    atualizado:new Date().toISOString(), enviado:false, apagado:false});
+  const i = recs.findIndex(r=>r.id===ed.id); if (i>=0) recs[i]=ed; else recs.push(ed);
+  gravar(K_RECS, recs); toast("Guardado"+(navigator.onLine?"":" no telemóvel. Será enviado quando houver rede."));
+  renderList(); show("vList"); sincronizar();
+};
+$("btnApagar").onclick = () => {
+  if (!confirm(`Apagar a avaliação de ${ed.nome}?`)) return;
+  const r = recs.find(x=>x.id===ed.id); if (r){ r.apagado=true; r.enviado=false; r.atualizado=new Date().toISOString(); }
+  gravar(K_RECS, recs); renderList(); show("vList"); sincronizar();
+};
+
+/* ---------- fecho do relatório ---------- */
+$("btnFechar").onclick = () => {
+  const L = desta();
+  if (!L.length){ toast("Ainda não avaliou nenhum Desbravador."); return; }
+  const id = "rel-"+chaveSess(sess)+"|"+((sess.telefone||"").replace(/\D/g,"")||(sess.avaliador||"").trim().toLowerCase());
+  const porClasse = {}; L.forEach(r=>{ const k=r.classe; porClasse[k]=porClasse[k]||{avaliados:0,transitam:0}; porClasse[k].avaliados++; if(r.resultado==="Transita") porClasse[k].transitam++; });
+  const rel = {id, tipo:"relatorio", sessao:{...sess}, sessaoId:chaveSess(sess), director:$("fDir").value.trim(), regional:$("fReg2").value.trim(),
+    obs:$("fObsG").value.trim(), avaliados:L.length, transitam:L.filter(r=>r.resultado==="Transita").length, porClasse,
+    atualizado:new Date().toISOString(), enviado:false, apagado:false};
+  const i=recs.findIndex(r=>r.id===id); if(i>=0) recs[i]=rel; else recs.push(rel);
+  gravar(K_RECS, recs); renderList(); sincronizar(); toast(navigator.onLine ? "Relatório fechado." : "Relatório guardado. Será enviado quando houver rede.");
+};
+$("btnPrint").onclick = () => {
+  const L = desta(); const s = sess;
+  const esc = t => String(t??"").replace(/[&<>]/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[m]));
+  let h = `<h1>Relatório de Avaliação de Transição de Classe – MSC</h1><div>Região: ${esc(s.regiao)} · Distrito: ${esc(s.distrito)} · Igreja: ${esc(s.igreja)} · Clube: <b>${esc(s.clube)}</b> · Data: ${esc(s.data.split("-").reverse().join("/"))} · Avaliador: ${esc(s.avaliador)} ${esc(s.telefone)}</div>`;
+  for (const c of CLASSES){ const R=L.filter(r=>r.classe===c.nome); if(!R.length) continue;
+    h += `<table><tr><th colspan="6">Classe de ${c.nome}</th></tr><tr><th>N.º</th><th>Nome</th><th>Grupo 1 (/90)</th><th>Grupo 2 (/10)</th><th>Total</th><th>Resultado</th></tr>`;
+    R.forEach((r,i)=> h+=`<tr><td>${i+1}</td><td>${esc(r.nome)}</td><td>${fmt(r.g1pts)}</td><td>${fmt(r.g2pts)}</td><td><b>${fmt(r.total)}</b></td><td>${r.resultado}</td></tr>`);
+    h += `</table>`; }
+  h += `<div>Avaliados: ${L.length} · Transitam: ${L.filter(r=>r.resultado==="Transita").length}</div><div>Observações: ${esc($("fObsG").value)}</div><br><div>Director do clube: ${esc($("fDir").value)} ____________________ &nbsp;&nbsp; Avaliador: ____________________ &nbsp;&nbsp; Regional: ____________________</div>`;
+  $("print").innerHTML = h; window.print();
+};
+
+/* ---------- envio ---------- */
+let aEnviar=false;
+function estadoRede(){
+  const pend = recs.filter(r=>!r.enviado).length;
+  $("net").classList.toggle("off", !navigator.onLine);
+  $("netTxt").textContent = (navigator.onLine ? "Com internet" : "Sem internet") + (pend ? ` · ${pend} por enviar` : " · tudo enviado");
+  $("btnSync").classList.toggle("hidden", !pend || !navigator.onLine);
+  $("cfgWarn").classList.toggle("hidden", apiOk);
+}
+async function sincronizar(manual){
+  estadoRede();
+  if (aEnviar || !apiOk || !navigator.onLine) { if(manual && !apiOk) toast("Servidor por configurar."); return; }
+  const pend = recs.filter(r=>!r.enviado); if (!pend.length) return;
+  aEnviar = true; let recus = 0, chaveErrada = false;
+  try {
+    for (let i=0;i<pend.length;i+=50){
+      const lote = pend.slice(i,i+50).map(({enviado,...r})=>r);
+      const h = {"Content-Type":"application/json"}; const ck = lerChaveEnv(); if (ck) h["X-Chave"] = ck;
+      const res = await fetch(API_URL+"/api/registos",{method:"POST",headers:h,body:JSON.stringify({registos:lote})});
+      if (!res.ok) throw new Error("HTTP "+res.status);
+      const j = await res.json();
+      const ok = new Set(j.ids||[]);
+      recs.forEach(r=>{ if (ok.has(r.id) && lote.find(l=>l.id===r.id && l.atualizado===r.atualizado)) r.enviado=true; });
+      gravar(K_RECS, recs);
+      if (j.recusados) recus += j.recusados;
+      if (j.chave_valida === false) chaveErrada = true;
+    }
+    if (recus){
+      const msg = chaveErrada ? "Palavra-passe errada ou de outra região." : recus+" registo(s) não aceite(s): é precisa a palavra-passe do regional desta região.";
+      if (manual){ const nova = prompt(msg+"\n\nEscreva a palavra-passe do regional desta região:", ""); if (nova){ gravarChaveEnv(nova.trim()); setTimeout(()=>sincronizar(true), 100); } }
+      else toast(msg);
+    } else if (manual) toast("Tudo enviado.");
+  } catch(e){ if (manual) toast("Não foi possível enviar agora. Tentará de novo."); }
+  finally { aEnviar=false; estadoRede(); if (!$("vList").classList.contains("hidden")) renderList(); }
+}
+$("btnSync").onclick = () => sincronizar(true);
+addEventListener("online", ()=>sincronizar());
+addEventListener("offline", estadoRede);
+setInterval(()=>sincronizar(), 30000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) sincronizar(); });
+
+/* ---------- arranque ---------- */
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+arrancar();
+sincronizar();
+</script>
+</body>
+</html>
