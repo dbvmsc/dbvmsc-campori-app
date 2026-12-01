@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.0.2';
+const VERSAO = '5.1';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -169,19 +169,19 @@ const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 V.painel = async (el) => {
   if (!S.clube) return (el.innerHTML = '<div class="empty">Ainda não há clubes.</div>');
   const d = await api('GET', `/c/${S.clube}/painel`), m = d.m, ev = d.evento, f = dias(d.hoje, ev.inicio);
-  const txt = `*${ev.nome}*\nClube ${d.clube.nome}\n\n👥 ${m.n} acampantes (${m.dbv} desbravadores, ${m.dir} direcção)\n💰 ${m.pagos} de ${m.n} com tudo pago (${kz(m.recebido)} de ${kz(m.devido)})\n🎒 Material individual ${m.pct_material}%\n📄 Sem autorização: ${m.sem_aut} · Sem ficha médica: ${m.sem_ficha}\n✅ Checklist ${m.feitas}/${m.total}\n⏳ Faltam ${f} dias`;
+  const txt = `*${ev.nome}*\nClube ${d.clube.nome}\n\n👥 ${m.vao} acampantes (${m.vao_dbv} desbravadores, ${m.vao_dir} direcção)${m.desist ? `\n🚫 ${m.desist} desistiram` : ''}\n💰 ${m.pagos} de ${m.vao} com tudo pago (${kz(m.recebido)} de ${kz(m.devido)})\n🎒 Material individual ${m.pct_material}%\n📄 Sem autorização: ${m.sem_aut} · Sem ficha médica: ${m.sem_ficha}\n✅ Checklist ${m.feitas}/${m.total}\n⏳ Faltam ${f} dias`;
   el.innerHTML = `<div class="print-h"><b>${esc(ev.nome)}</b> — ${esc(d.clube.nome)} — ${dt(d.hoje)}</div>${coord() ? '' : `<h1>${esc(d.clube.nome)}</h1><p class="sub">${esc(d.clube.regiao)}</p>`}${ro()}
   <div class="card hero"><small>${f >= 0 ? 'Dias até à partida' : 'Campori a decorrer'}</small><div class="big">${Math.max(0, f)}</div><small>${esc(ev.local)} · ${dt(ev.inicio)} a ${dt(ev.fim)}</small>
    <div class="marcos">${[['Cobrar aos membros', ev.prazo_cobranca], ['Pagar transporte', ev.prazo_transporte], ['Partida', ev.inicio]].map(([n, x]) => { const k = dias(d.hoje, x); return `<div class="marco ${k < 0 ? 'feito' : k <= 7 ? 'perto' : ''}"><b>${dt(x)}</b>${n}</div>`; }).join('')}</div></div>
   <h2>Alertas</h2>${m.alertas.length ? m.alertas.map((a) => `<div class="alert">⚠️ ${esc(a)}</div>`).join('') : '<div class="alert ok">✅ Tudo em ordem.</div>'}
   <div class="grid">
-   <a class="card kpi" href="${lk('pessoas')}" style="text-decoration:none"><small>Acampantes</small><b>${m.n}</b><i>${m.dbv} dbv · ${m.dir} direcção</i></a>
-   <a class="card kpi ${m.pagos >= m.n && m.n ? 'green' : 'gold'}" href="${lk('pessoas')}" style="text-decoration:none"><small>Com tudo pago</small><b>${m.pagos}/${m.n}</b><i>${kz(m.recebido)} de ${kz(m.devido)}</i></a>
+   <a class="card kpi" href="${lk('pessoas')}" style="text-decoration:none"><small>Vão ao Campori</small><b>${m.vao}</b><i>${m.vao_dbv} dbv · ${m.vao_dir} direcção${m.desist ? ` · <span style="color:var(--red)">${m.desist} desistiram</span>` : ''}</i></a>
+   <a class="card kpi ${m.pagos >= m.vao && m.vao ? 'green' : 'gold'}" href="${lk('pessoas')}" style="text-decoration:none"><small>Com tudo pago</small><b>${m.pagos}/${m.vao}</b><i>${kz(m.recebido)} de ${kz(m.devido)}</i></a>
   </div>
   <a class="card" href="${lk('pagamentos')}" style="display:block;margin-top:12px;text-decoration:none;color:inherit"><b>🚌 Transporte</b> <small class="sub">ver pagamentos →</small>
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><span class="tag ok">Recolhido ${m.transp_rec}</span><span class="tag w">Reportado ${m.transp_rep}</span><span class="tag ok">✓✓ Validado ${m.transp_val}</span>${m.transp_rec - m.transp_rep - m.transp_val > 0 ? `<span class="tag no">Por reportar ${m.transp_rec - m.transp_rep - m.transp_val}</span>` : ''}</div>
    <small class="sub">Recolhido ${kz(m.transp_rec * ev.transporte)} · validado pela Missão ${kz(m.transp_val * ev.transporte)}</small></a>
-  <div class="card" style="margin-top:12px">${barra('Pagamentos', m.pct_pago)}${barra('Autorizações dos pais', pct(m.dbv - m.sem_aut, m.dbv))}${barra('Fichas médicas', pct(m.n - m.sem_ficha, m.n))}${barra('Fichas individuais completas', pct(m.fichas, m.n))}${barra('Material individual', m.pct_material)}${barra('Checklist', pct(m.feitas, m.total))}</div>
+  <div class="card" style="margin-top:12px">${barra('Pagamentos', m.pct_pago)}${barra('Autorizações dos pais', pct(m.vao_dbv - m.sem_aut, m.vao_dbv))}${barra('Fichas médicas', pct(m.vao - m.sem_ficha, m.vao))}${barra('Fichas individuais completas', pct(m.fichas, m.vao))}${barra('Material individual', m.pct_material)}${barra('Checklist', pct(m.feitas, m.total))}</div>
   <p class="sub" style="margin-top:10px">💰 Cada acampante paga: inscrição (${kz(ev.taxa_dbv)} dbv / ${kz(ev.taxa_dir)} direcção) + transporte ${kz(ev.transporte)}${d.contribuicoes.map((k) => ` + ${esc(k.nome)} (${k.valor_dbv === k.valor_dir ? kz(k.valor_dbv) : kz(k.valor_dbv) + ' / ' + kz(k.valor_dir)})`).join('')}.${d.editar ? ` <a href="${lk('pessoas')}" id="lc">Contribuições do clube</a>` : ''}</p>
   ${d.proximas.length ? `<h2>A seguir na checklist</h2><div class="list">${d.proximas.map((t) => { const k = dias(d.hoje, t.prazo); return `<a class="row" href="${lk('tarefas')}" style="text-decoration:none"><div class="t"><b>${esc(t.titulo)}</b></div><span class="tag ${k < 0 ? 'no' : k <= 7 ? 'w' : 'b'}">${k < 0 ? 'Atrasada' : dt(t.prazo)}</span></a>`; }).join('')}</div>` : ''}
   <div class="acts noprint"><a class="btn green" target="_blank" rel="noopener" href="${wa('', txt)}">${IC.wa} Partilhar no WhatsApp</a></div>`;
@@ -201,6 +201,8 @@ async function alterna(p, b, pinta) {
   if (b.dataset.k) {
     const k = b.dataset.k;
     if (k === 'pago_transporte' && p.transp_remessa != null && !missao()) return toast('Transporte já reportado à Missão: só a Missão pode alterar', 1);
+    if (k === 'pago_inscricao' && !missao()) return toast('A inscrição é confirmada pela Missão: só a Missão pode alterar', 1);
+    if (p.desistiu) return toast('Esta pessoa desistiu. Abra o nome para anular a desistência.', 1);
     p[k] = p[k] ? 0 : 1; if (k === 'pago_transporte' && !p[k]) { p.transp_remessa = null; p.transp_validado = 0; }
     corpo = { [k]: p[k] };
   } else {
@@ -213,17 +215,20 @@ async function alterna(p, b, pinta) {
 const FL = [['pago_inscricao', 'Inscrição'], ['pago_transporte', 'Transporte']], DOC = [['autorizacao', 'Autorização'], ['ficha_medica', 'Ficha']];
 const valorK = (k, p) => (p.categoria === 'Desbravador' ? k.valor_dbv : k.valor_dir);
 const minhas = (ks, p) => ks.filter((k) => valorK(k, p) > 0);
-const deve = (p, ks) => (p.pago_inscricao ? 0 : p.taxa) + (p.pago_transporte ? 0 : S.me.evento.transporte) + minhas(ks, p).filter((k) => !p.pagas.includes(k.id)).reduce((a, k) => a + valorK(k, p), 0);
+const MOTIVOS = ['Transporte', 'Falta de dinheiro', 'Saúde', 'Família / viagem', 'Escola / trabalho', 'Outro'];
+const deve = (p, ks) => p.desistiu ? 0 : (p.pago_inscricao ? 0 : p.taxa) + (p.pago_transporte ? 0 : S.me.evento.transporte) + minhas(ks, p).filter((k) => !p.pagas.includes(k.id)).reduce((a, k) => a + valorK(k, p), 0);
 V.pessoas = async (el) => {
   if (!S.clube) return (el.innerHTML = '<div class="empty">Ainda não há clubes.</div>');
   const [ps, ks] = await Promise.all([api('GET', `/c/${S.clube}/participantes`), api('GET', `/c/${S.clube}/contribuicoes`)]), ed = pode();
-  const F = { '': ['Todos', () => 1], deve: ['Por pagar', (p) => deve(p, ks) > 0], doc: ['Docs em falta', (p) => (!p.autorizacao && p.categoria === 'Desbravador') || !p.ficha_medica] };
-  const l = ps.filter(F[filtro][1]); const nome = S.clubes.find((c) => c.id === S.clube)?.nome || '';
+  const F = { '': ['Vão ao Campori', (p) => !p.desistiu], deve: ['Por pagar', (p) => !p.desistiu && deve(p, ks) > 0], doc: ['Docs em falta', (p) => !p.desistiu && ((!p.autorizacao && p.categoria === 'Desbravador') || !p.ficha_medica)], des: ['Desistiram', (p) => !!p.desistiu] };
+  if (!F[filtro]) filtro = '';
+  const l = ps.filter(F[filtro][1]), nDes = ps.filter((p) => p.desistiu).length; const nome = S.clubes.find((c) => c.id === S.clube)?.nome || '';
   const tag = (on, n, a) => `<button class="tag ${on ? 'ok' : 'no'}" ${a}>${on ? '✓' : '✗'} ${esc(n)}</button>`;
   const linha = (p) => { const dv = deve(p, ks);
+    if (p.desistiu) return `<div class="row desist" data-id="${p.id}" data-txt="${esc(norm(p.nome + ' ' + (p.encarregado || '')))}"><div class="t"><b>${esc(p.nome)}</b><small>${p.categoria} · desistiu${p.desist_em ? ' a ' + dt(p.desist_em) : ''}</small><div><span class="tag no">🚫 Desistiu · ${esc(p.desist_motivo || 'Outro')}</span></div></div></div>`;
     return `<div class="row" data-id="${p.id}" data-txt="${esc(norm(p.nome + ' ' + (p.encarregado || '') + ' ' + (p.telefone || '')))}"><div class="t"><b>${esc(p.nome)}</b><small>${p.categoria}${idade(p.nascimento) != null ? ' · ' + idade(p.nascimento) + ' anos' : ''}${p.encarregado ? ' · Enc. ' + esc(p.encarregado) : ''}${p.telefone ? ' · ' + esc(p.telefone) : ''}${dv ? ` · <span style="color:var(--red)">deve ${kz(dv)}</span>` : ' · <span style="color:var(--green)">tudo pago</span>'}</small>
      <div>${tag(p.pago_inscricao, 'Inscrição', `data-k="pago_inscricao"`)}${tagT(p, `data-k="pago_transporte"`)}${minhas(ks, p).map((k) => tag(p.pagas.includes(k.id), k.nome, `data-c="${k.id}"`)).join('')}${DOC.map(([k, n]) => tag(p[k], n, `data-k="${k}"`)).join('')}</div></div></div>`; };
-  el.innerHTML = `<div class="print-h"><b>Lista de acampantes</b> — ${esc(nome)}</div><h1>Acampantes</h1><p class="sub">${ps.length} inscritos · toque nas etiquetas para marcar</p>${ro()}
+  el.innerHTML = `<div class="print-h"><b>Lista de acampantes</b> — ${esc(nome)}</div><h1>Acampantes</h1><p class="sub">${ps.length} inscritos · <b>${ps.length - nDes} vão</b>${nDes ? ` · <span style="color:var(--red)">${nDes} desistiram</span>` : ''} · toque nas etiquetas para marcar</p>${ro()}
   ${papel() === 'director' ? `<div class="ro">🔒 Inscrições fechadas. Pode corrigir nomes e datas de nascimento; para incluir ou retirar alguém, faça um pedido à Missão.</div>` : ''}
   <div id="pd"></div>
   <div class="tools"><input type="search" id="bp" placeholder="Procurar acampante, encarregado ou telefone…" value="${esc(buscaP)}" autocomplete="off"></div>
@@ -235,8 +240,8 @@ V.pessoas = async (el) => {
   lst.onclick = (e) => { const r = e.target.closest('.row[data-id]'); if (!r) return; const p = ps.find((x) => x.id === +r.dataset.id), b = e.target.closest('[data-k],[data-c]');
     if (b) return alterna(p, b, (q) => { const o = lst.querySelector(`.row[data-id="${q.id}"]`); if (o) o.outerHTML = linha(q); });
     if (ed) mPessoa(p, ks); };
-  $('#ex').onclick = () => baixar(`acampantes_${nome}.csv`, csv(['Nome', 'Categoria', 'Encarregado', 'Telefone', 'Inscrição', 'Transporte', ...ks.map((k) => k.nome), 'Autorização', 'Ficha médica', 'Deve (Kz)', 'Obs'],
-    ps.map((p) => [p.nome, p.categoria, p.encarregado, p.telefone, p.pago_inscricao ? 'Pago' : 'Não', ['Não', 'Recolhido', 'Reportado à Missão', 'Validado pela Missão'][estT(p)], ...ks.map((k) => (!valorK(k, p) ? '—' : p.pagas.includes(k.id) ? 'Pago' : 'Não')), p.autorizacao ? 'Sim' : 'Não', p.ficha_medica ? 'Sim' : 'Não', deve(p, ks), p.obs])));
+  $('#ex').onclick = () => baixar(`acampantes_${nome}.csv`, csv(['Nome', 'Situação', 'Categoria', 'Encarregado', 'Telefone', 'Inscrição', 'Transporte', ...ks.map((k) => k.nome), 'Autorização', 'Ficha médica', 'Deve (Kz)', 'Obs'],
+    ps.map((p) => [p.nome, p.desistiu ? 'Desistiu (' + (p.desist_motivo || 'Outro') + ')' : 'Vai', p.categoria, p.encarregado, p.telefone, p.pago_inscricao ? 'Pago' : 'Não', ['Não', 'Recolhido', 'Reportado à Missão', 'Validado pela Missão'][estT(p)], ...ks.map((k) => (!valorK(k, p) ? '—' : p.pagas.includes(k.id) ? 'Pago' : 'Não')), p.autorizacao ? 'Sim' : 'Não', p.ficha_medica ? 'Sim' : 'Não', deve(p, ks), p.obs])));
   if ($('#ct')) $('#ct').onclick = mContrib;
   if ($('#il')) $('#il').onclick = mImportarLista;
   if ($('#pi')) $('#pi').onclick = () => mPedido({ tipo: 'incluir' });
@@ -255,13 +260,17 @@ async function mPessoa(p, ks) {
    <div><label>Data de nascimento</label><input name="nascimento" type="date" value="${esc(p.nascimento)}"></div></div>
    <label>Telefone ${p.categoria === 'Direção' ? '' : 'do encarregado'}</label><input name="telefone" inputmode="tel" value="${esc(p.telefone)}">
    <label>Nome do encarregado (pai/mãe)</label><input name="encarregado" value="${esc(p.encarregado)}" placeholder="Usado nas mensagens aos pais">
-   <label>Já pagou</label><div class="fl">${ck('pago_inscricao', 'Inscrição', p.pago_inscricao)}${p.transp_remessa != null && !missao() ? `<label class="ck"><input type="checkbox" name="pago_transporte" checked disabled> Transporte (${ROT_T[estT(p)]})</label>` : ck('pago_transporte', 'Transporte' + (estT(p) > 1 ? ` (${ROT_T[estT(p)]})` : ''), p.pago_transporte)}${ks.map((k) => ck('pagas', k.nome, p.pagas.includes(k.id), k.id)).join('')}</div>
+   ${p.desistiu ? `<div class="alert">🚫 <b>Desistiu</b> · ${esc(p.desist_motivo || 'Outro')}${p.desist_em ? ' · ' + dt(p.desist_em) : ''}${p.desist_por ? ' · por ' + esc(p.desist_por) : ''}</div>` : ''}
+   <label>Já pagou</label><div class="fl">${missao() || !p.id ? ck('pago_inscricao', 'Inscrição', p.pago_inscricao) : `<label class="ck"><input type="checkbox" name="pago_inscricao" ${p.pago_inscricao ? 'checked' : ''} disabled> Inscrição (confirmada pela Missão)</label>`}${p.transp_remessa != null && !missao() ? `<label class="ck"><input type="checkbox" name="pago_transporte" checked disabled> Transporte (${ROT_T[estT(p)]})</label>` : ck('pago_transporte', 'Transporte' + (estT(p) > 1 ? ` (${ROT_T[estT(p)]})` : ''), p.pago_transporte)}${ks.map((k) => ck('pagas', k.nome, p.pagas.includes(k.id), k.id)).join('')}</div>
    <label>Documentos</label><div class="fl">${ck('autorizacao', 'Autorização dos pais', p.autorizacao)}${ck('ficha_medica', 'Ficha médica', p.ficha_medica)}</div>
    <label>Material que já tem</label><div class="fl">${its.map((i) => ck('itens', i.nome, p.itens.includes(i.id), i.id)).join('')}</div>
    <label>Observações (alergias, medicação…)</label><textarea name="obs">${esc(p.obs)}</textarea>
-   <div class="acts">${p.id && missao() ? '<button type="button" class="btn red" id="del">Retirar</button>' : ''}${p.id && papel() === 'director' ? '<button type="button" class="btn sec" id="pr">Pedir para retirar</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
+   <div class="acts">${p.id && pode() ? (p.desistiu ? '<button type="button" class="btn sec" id="und">↩︎ Anular desistência</button>' : '<button type="button" class="btn sec" id="des">🚫 Marcar desistência</button>') : ''}${p.id && missao() ? '<button type="button" class="btn red" id="del">Retirar</button>' : ''}${p.id && papel() === 'director' ? '<button type="button" class="btn sec" id="pr">Pedir para retirar</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
     if ($('#del', m)) $('#del', m).onclick = async () => { if (!confirm(`Retirar ${p.nome}? O total de inscritos do clube desce 1.`)) return; try { await api('DELETE', `/c/${S.clube}/participantes/${p.id}`); fechar(); toast('Retirado'); render(); } catch (er) { toast(er.message, 1); } };
     if ($('#pr', m)) $('#pr', m).onclick = () => mPedido({ tipo: 'retirar', participante_id: p.id, nome: p.nome });
+    if ($('#des', m)) $('#des', m).onclick = () => mDesistencia(p);
+    if ($('#und', m)) $('#und', m).onclick = async () => { if (!confirm(`Anular a desistência de ${p.nome}? Volta a contar como acampante.`)) return;
+      try { await api('PUT', `/c/${S.clube}/participantes/${p.id}`, { desistiu: 0 }); fechar(); toast('Desistência anulada'); render(); } catch (er) { toast(er.message, 1); } };
     $('#f', m).onsubmit = async (e) => { e.preventDefault(); const f = e.target;
       const b = { nome: f.nome.value, nascimento: f.nascimento.value, ...(missao() ? { categoria: f.categoria.value } : {}), telefone: f.telefone.value, encarregado: f.encarregado.value, obs: f.obs.value,
         pagas: [...f.querySelectorAll('[name=pagas]:checked')].map((x) => +x.value), itens: [...f.querySelectorAll('[name=itens]:checked')].map((x) => +x.value) };
@@ -270,11 +279,22 @@ async function mPessoa(p, ks) {
       gravar(); };
   });
 }
+function mDesistencia(p) {
+  modal(`<h3>Marcar desistência</h3><p class="sub"><b>${esc(p.nome)}</b> deixa de contar como acampante, mas fica no historial do clube. <b>Não há reembolso</b> do que já foi pago. Pode anular depois, se a pessoa voltar.</p>
+   <form id="f"><label>Motivo</label><div class="chips" id="mt">${MOTIVOS.map((x, i) => `<button type="button" data-m="${esc(x)}" class="${i === 0 ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
+   <label>Detalhe (opcional)</label><input name="nota" maxlength="80" placeholder="Ex.: a família não conseguiu pagar o transporte">
+   <div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn red">Confirmar desistência</button></div></form>`, (m) => {
+    let mot = MOTIVOS[0];
+    m.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { mot = b.dataset.m; m.querySelectorAll('[data-m]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    $('#f', m).onsubmit = async (e) => { e.preventDefault(); const nota = e.target.nota.value.trim();
+      try { await api('PUT', `/c/${S.clube}/participantes/${p.id}`, { desistiu: 1, desist_motivo: mot + (nota ? ' — ' + nota : '') }); fechar(); toast('Desistência registada'); render(); } catch (er) { toast(er.message, 1); } };
+  });
+}
 function mPedido(x) {
   const inc = x.tipo === 'incluir';
   modal(`<h3>${inc ? 'Pedir inclusão à Missão' : 'Pedir para retirar ' + esc(x.nome)}</h3><p class="sub">${inc ? 'As inscrições estão fechadas. A Missão analisa o pedido e, se aceitar, a pessoa aparece na sua lista.' : 'A Missão analisa o pedido. Até lá, a pessoa continua na lista.'}</p>
    <form id="f">${inc ? `<label>Nome completo</label><input name="nome" required><div class="fl"><div><label>Categoria</label><select name="categoria"><option>Desbravador</option><option>Direção</option></select></div><div><label>Data de nascimento</label><input name="nascimento" type="date"></div></div>` : ''}
-   <label>Motivo</label><textarea name="motivo" placeholder="${inc ? 'Ex.: pagou a inscrição a 08/11 mas ficou fora da lista' : 'Ex.: desistiu, viagem da família'}" required></textarea>
+   <label>Motivo</label><textarea name="motivo" placeholder="${inc ? 'Ex.: pagou a inscrição a 08/11 mas ficou fora da lista' : 'Ex.: nome repetido, inscrito no clube errado (para desistências use Marcar desistência)'}" required></textarea>
    <div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Enviar pedido</button></div></form>`, (m) => {
     $('#f', m).onsubmit = async (e) => { e.preventDefault(); const f = e.target, b = { ...x, motivo: f.motivo.value };
       if (inc) Object.assign(b, { nome: f.nome.value, categoria: f.categoria.value, nascimento: f.nascimento.value });
@@ -429,7 +449,7 @@ function mModelo(m) {
 // ---------- MATERIAL INDIVIDUAL ----------
 V.material = async (el) => {
   if (!S.clube) return (el.innerHTML = '<div class="empty">Ainda não há clubes.</div>');
-  const [its, ps] = await Promise.all([api('GET', `/c/${S.clube}/itens`), api('GET', `/c/${S.clube}/participantes`)]), ed = pode(), n = ps.length;
+  const [its, ps0] = await Promise.all([api('GET', `/c/${S.clube}/itens`), api('GET', `/c/${S.clube}/participantes`)]), ed = pode(), ps = ps0.filter((p) => !p.desistiu), n = ps.length;
   const nome = S.clubes.find((c) => c.id === S.clube)?.nome || '';
   el.innerHTML = `<div class="print-h"><b>Material individual</b> — ${esc(nome)}</div><h1>Material</h1><p class="sub">Quem tem o quê · toque num item para ver e marcar${ed ? ' · + para criar item' : ''}</p>${ro()}
   <div class="list">${its.map((i) => { const pc = pct(i.tem, n); return `<div class="row" data-i="${i.id}"><div class="t"><b>${esc(i.nome)}</b><div class="bar ${pc < 40 ? 'r' : pc < 80 ? 'o' : ''}" style="margin-top:6px"><span style="width:${pc}%"></span></div></div>
@@ -495,7 +515,7 @@ V.visao = async (el) => {
   <div class="tools" style="margin-top:12px"><input type="search" id="bu" placeholder="Procurar clube ou director…" value="${esc(busca)}">
    ${M ? `<select id="rg"><option value="">Todas as regiões</option>${[...new Set(ls.map((c) => c.regiao))].sort().map((r) => `<option ${r === reg ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}
    <select id="fa"><option value="">Todos os clubes</option>${ALERTAS.map(([k, t]) => `<option value="${k}" ${alertaF === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-  <div class="list" id="lst">${f.map((c) => `<div class="row clube" data-id="${c.id}" data-txt="${esc(norm(c.nome + ' ' + c.regiao + ' ' + (c.ct_nome || '') + ' ' + (c.ct_tel || '')))}"><div class="t"><b>${esc(c.nome)}</b><small>${esc(c.regiao)} · ${c.n} com nome${semNomeDe(c) ? ` · <b style="color:var(--red)">faltam ${semNomeDe(c)} nomes</b> (oficial ${c.inscritos_oficial})` : ''} <br>👤 ${c.ct_nome ? esc(c.ct_nome) : '<span style="color:var(--red)">sem nome do director</span>'}${c.ct_tel ? ' · ' + esc(c.ct_tel) : ' · <span style="color:var(--red)">sem telefone</span>'}${c.dir_id ? '' : ' · <span style="color:var(--mut)">sem acesso à app</span>'}</small>
+  <div class="list" id="lst">${f.map((c) => `<div class="row clube" data-id="${c.id}" data-txt="${esc(norm(c.nome + ' ' + c.regiao + ' ' + (c.ct_nome || '') + ' ' + (c.ct_tel || '')))}"><div class="t"><b>${esc(c.nome)}</b><small>${esc(c.regiao)} · ${c.n} com nome${c.desist ? ` · <b style="color:var(--red)">🚫 ${c.desist} desistiram</b>` : ''}${semNomeDe(c) ? ` · <b style="color:var(--red)">faltam ${semNomeDe(c)} nomes</b> (oficial ${c.inscritos_oficial})` : ''} <br>👤 ${c.ct_nome ? esc(c.ct_nome) : '<span style="color:var(--red)">sem nome do director</span>'}${c.ct_tel ? ' · ' + esc(c.ct_tel) : ' · <span style="color:var(--red)">sem telefone</span>'}${c.dir_id ? '' : ' · <span style="color:var(--mut)">sem acesso à app</span>'}</small>
     <div style="display:flex;gap:10px;margin-top:6px"><div style="flex:1"><small style="color:var(--mut)">Pago ${c.pct_pago}%</small><div class="bar ${c.pct_pago < 40 ? 'r' : c.pct_pago < 80 ? 'o' : ''}"><span style="width:${c.pct_pago}%"></span></div></div><div style="flex:1"><small style="color:var(--mut)">Checklist ${pct(c.feitas, c.total)}%</small><div class="bar ${pct(c.feitas, c.total) < 40 ? 'r' : 'o'}"><span style="width:${pct(c.feitas, c.total)}%"></span></div></div></div>
     <div>${c.pedidos ? `<span class="tag w">📨 ${c.pedidos} pedido(s)</span>` : ''}${c.alertas.map((a) => `<span class="tag no">${esc(a)}</span>`).join('')}</div></div>
     ${c.ct_tel || M ? `<div class="acoes">${botoesContacto(c.ct_nome, c.ct_tel, c.nome)}${M ? `<button class="acao gerir" data-dir="${c.id}">${IC.gerir}<span>Gerir</span></button>` : ''}</div>` : ''}</div>`).join('') || `<div class="empty">${reg || alertaF ? 'Nenhum clube com estes filtros.' : 'Sem clubes.'}</div>`}</div>
@@ -504,7 +524,7 @@ V.visao = async (el) => {
   if (busca) filtraLinhas($('#lst'), busca);
   if ($('#rg')) $('#rg').onchange = (e) => { reg = e.target.value; redesenhar(); };
   $('#fa').onchange = (e) => { alertaF = e.target.value; redesenhar(); };
-  $('#ex').onclick = () => baixar('clubes_campori.csv', csv(['Região', 'Clube', 'Director (contacto)', 'Telefone', 'Acampantes', 'Desbravadores', 'Direcção', 'Tudo pago', '% pago', 'Sem autorização', 'Sem ficha', '% material', 'Checklist', 'Alertas'], f.map((c) => [c.regiao, c.nome, c.ct_nome, c.ct_tel, c.n, c.dbv, c.dir, c.pagos, c.pct_pago, c.sem_aut, c.sem_ficha, c.pct_material, `${c.feitas}/${c.total}`, c.alertas.join(' | ')])));
+  $('#ex').onclick = () => baixar('clubes_campori.csv', csv(['Região', 'Clube', 'Director (contacto)', 'Telefone', 'Acampantes', 'Desbravadores', 'Direcção', 'Desistiram', 'Vão', 'Tudo pago', '% pago', 'Sem autorização', 'Sem ficha', '% material', 'Checklist', 'Alertas'], f.map((c) => [c.regiao, c.nome, c.ct_nome, c.ct_tel, c.n, c.dbv, c.dir, c.desist, c.vao, c.pagos, c.pct_pago, c.sem_aut, c.sem_ficha, c.pct_material, `${c.feitas}/${c.total}`, c.alertas.join(' | ')])));
   el.querySelectorAll('.row[data-id]').forEach((r) => (r.onclick = (e) => { if (e.target.closest('a,button')) return; S.clube = +r.dataset.id; st.set('cs_clube', S.clube); location.hash = '#/clube/painel'; }));
   el.querySelectorAll('[data-dir]').forEach((b) => (b.onclick = () => mAcesso(ls.find((c) => c.id === +b.dataset.dir))));
   if (M) { $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
@@ -531,12 +551,12 @@ V.pagamentos = async (el) => {
   const SIT = { '': ['Todos', () => true], sim: [K === 'transporte' ? 'Pagou (recolhido)' : 'Pagou', pagou], nao: ['Não pagou', (p) => !pagou(p)],
     ...(K === 'transporte' ? { rec: ['Por reportar', (p) => estT(p) === 1], rep: ['Reportado', (p) => estT(p) === 2], val: ['Validado pela Missão', (p) => estT(p) === 3] } : {}) };
   if (!SIT[pgF.s]) pgF.s = '';
-  const base = ps.filter((p) => val(p) > 0), l = base.filter(SIT[pgF.s][1]), tot = (x) => x.reduce((a, p) => a + val(p), 0);
+  const base = ps.filter((p) => val(p) > 0 && (!p.desistiu || pagou(p))), l = base.filter(SIT[pgF.s][1]), tot = (x) => x.reduce((a, p) => a + val(p), 0);
   const T = resumoT(ps), dirOuMissao = ed;
   const estado = (p) => (K === 'transporte' ? ['Por pagar', 'Recolhido', 'Reportado à Missão', 'Validado pela Missão'][estT(p)] : pagou(p) ? 'Pago' : 'Por pagar');
   const botao = (p) => K === 'inscricao' ? `<button class="tag ${p.pago_inscricao ? 'ok' : 'no'}" data-k="pago_inscricao">${p.pago_inscricao ? '✓ Pago' : '✗ Por pagar'}</button>`
     : K === 'transporte' ? tagT(p, 'data-k="pago_transporte"') : `<button class="tag ${pagou(p) ? 'ok' : 'no'}" data-c="${kc.id}">${pagou(p) ? '✓ Pago' : '✗ Por pagar'}</button>`;
-  const linha = (p) => `<div class="row" data-id="${p.id}" data-txt="${esc(norm(p.nome + ' ' + (p.encarregado || '')))}"><div class="t"><b>${esc(p.nome)}</b><small>${p.categoria} · ${kz(val(p))}</small></div><div class="v">${botao(p)}</div></div>`;
+  const linha = (p) => `<div class="row" data-id="${p.id}" data-txt="${esc(norm(p.nome + ' ' + (p.encarregado || '')))}"><div class="t"><b>${esc(p.nome)}</b><small>${p.categoria} · ${kz(val(p))}${p.desistiu ? ' · <span style="color:var(--red)">🚫 desistiu</span>' : ''}</small></div><div class="v">${botao(p)}</div></div>`;
   const ER = { pendente: ['w', 'À espera da Missão'], validada: ['ok', 'Validada'], recusada: ['no', 'Recusada'] };
   el.innerHTML = `<h1>Pagamentos</h1><p class="sub">${esc(nomeC)} · toque na etiqueta para marcar quem pagou</p>
   <div class="card"><b>🚌 Transporte (${kz(ev.transporte)} por pessoa)</b>
@@ -658,7 +678,7 @@ const ROT = Object.fromEntries(FICHA.flatMap(([, cs]) => cs.map(([k, l]) => [k, 
 const emFalta = (d, cat) => OBRIG[cat === 'Desbravador' ? 'Desbravador' : 'Direção'].filter((k) => !d[k] || ((k === 'autorizacao_entregue' || k === 'ficha_entregue') && d[k] !== 'Sim'));
 let filtroF = '';
 V.fichas = async (el) => {
-  const [ps, fs] = await Promise.all([api('GET', `/c/${S.clube}/participantes`), api('GET', `/c/${S.clube}/fichas`)]), ed = pode();
+  const [ps0, fs] = await Promise.all([api('GET', `/c/${S.clube}/participantes`), api('GET', `/c/${S.clube}/fichas`)]), ed = pode(), ps = ps0.filter((p) => !p.desistiu);
   const F = Object.fromEntries(fs.map((f) => [f.participante_id, f]));
   const est = (p) => (!F[p.id] ? 'vazia' : F[p.id].completa ? 'completa' : 'incompleta');
   const E = { completa: ['ok', 'Completa'], incompleta: ['w', 'Incompleta'], vazia: ['no', 'Por preencher'] };
@@ -951,7 +971,8 @@ V.clube = async (el) => {
 V.geral = async (el) => {
   const ls = await api('GET', '/visao'), ev = S.me.evento, h = S.me.hoje, M = missao(), f = dias(h, ev.inicio);
   const s = (k, l = ls) => l.reduce((a, c) => a + (c[k] || 0), 0);
-  const n = s('n'), dbv = s('dbv'), dir = s('dir'), npd = s('pedidos');
+  const n = s('n'), dbv = s('dbv'), dir = s('dir'), npd = s('pedidos'), vao = s('vao'), vdbv = s('vao_dbv'), nd = s('desist');
+  const dm = {}; for (const c of ls) for (const [k, q] of Object.entries(c.desist_m || {})) { const kk = k.split(' — ')[0]; dm[kk] = (dm[kk] || 0) + q; }
   const regs = {}; for (const c of ls) (regs[c.regiao] ||= []).push(c);
   const att = ALERTAS.map(([k, t, fn]) => [k, k === 'nomes' ? `${t} (${oficiais(ls).sem} nomes em falta)` : t, ls.filter(fn).length]).filter((x) => x[2]);
   const top = [...ls].sort((a, b) => b.n - a.n).slice(0, 5);
@@ -965,16 +986,18 @@ V.geral = async (el) => {
    <div class="card kpi"><small>Inscritos (oficial)</small><b>${oficiais(ls).of.toLocaleString('pt-PT')}</b><i>${n} com nome na app (${dbv} dbv · ${dir} direcção)${oficiais(ls).sem ? ` · <span style="color:var(--red)">${oficiais(ls).sem} sem nome</span>` : ''}</i></div>
    <div class="card kpi"><small>Clubes</small><b>${ls.length}</b><i>${ls.filter((c) => c.dir_id).length} com director na app</i></div>
    <div class="card kpi ${pct(s('recebido'), s('devido')) >= 80 ? 'green' : 'gold'}"><small>Pagamentos</small><b>${pct(s('recebido'), s('devido'))}%</b><i>${kz(s('recebido'))} de ${kz(s('devido'))}</i></div>
-   <div class="card kpi"><small>Com tudo pago</small><b>${s('pagos')}</b><i>de ${n} acampantes (validado)</i></div>
+   <div class="card kpi green"><small>Vão ao Campori</small><b>${vao}</b><i>${vdbv} dbv · ${s('vao_dir')} direcção</i></div>
+   <div class="card kpi ${nd ? 'red' : ''}" id="kdz" style="cursor:pointer"><small>Desistências</small><b>${nd}</b><i>${Object.entries(dm).sort((a, b) => b[1] - a[1]).map(([k, q]) => `${esc(k)} ${q}`).join(' · ') || 'nenhuma'}</i></div>
+   <div class="card kpi"><small>Com tudo pago</small><b>${s('pagos')}</b><i>de ${vao} que vão (validado)</i></div>
    <div class="card kpi green" id="kt" style="cursor:pointer"><small>Transporte validado</small><b>${s('transp_val')}</b><i>${kz(s('transp_val') * ev.transporte)} · ${s('transp_rep')} à espera de validação</i></div>
    <div class="card kpi"><small>Transporte recolhido nos clubes</small><b>${s('transp_rec')}</b><i>${kz(s('transp_rec') * ev.transporte)}, segundo os directores</i></div>
   </div>
-  <div class="card" style="margin-top:12px">${barra('Pagamentos', pct(s('recebido'), s('devido')))}${barra('Autorizações dos pais', pct(dbv - s('sem_aut'), dbv))}${barra('Fichas médicas', pct(n - s('sem_ficha'), n))}${barra('Fichas individuais completas', pct(s('fichas'), n))}${barra('Material individual (média)', ls.length ? Math.round(s('pct_material') / ls.length) : 0)}${barra('Checklist dos clubes', pct(s('feitas'), s('total')))}${barra('Clubes com director na app', pct(ls.filter((c) => c.dir_id).length, ls.length))}</div>
+  <div class="card" style="margin-top:12px">${barra('Pagamentos', pct(s('recebido'), s('devido')))}${barra('Autorizações dos pais', pct(vdbv - s('sem_aut'), vdbv))}${barra('Fichas médicas', pct(vao - s('sem_ficha'), vao))}${barra('Fichas individuais completas', pct(s('fichas'), vao))}${barra('Material individual (média)', ls.length ? Math.round(s('pct_material') / ls.length) : 0)}${barra('Checklist dos clubes', pct(s('feitas'), s('total')))}${barra('Clubes com director na app', pct(ls.filter((c) => c.dir_id).length, ls.length))}</div>
   <h2>Pontos de atenção</h2>
   <div class="list">${att.map(([k, t, q]) => `<div class="row" data-a="${k}"><div class="t"><b>${esc(t)}</b></div><span class="tag ${['sem_adultos', 'racio', 'pedidos', 'nomes'].includes(k) ? 'no' : 'w'}">${q} clube${q > 1 ? 's' : ''}</span></div>`).join('') || '<div class="alert ok">✅ Nenhum ponto de atenção.</div>'}</div>
   <h2>${M ? 'Por região' : 'Clubes da região'}</h2>
   ${M ? `<div class="list">${Object.entries(regs).sort((a, b) => s('n', b[1]) - s('n', a[1])).map(([r, cs]) => { const pp = pct(s('recebido', cs), s('devido', cs)), pc = pct(s('feitas', cs), s('total', cs));
-    return `<div class="row" data-r="${esc(r)}"><div class="t"><b>${esc(r)}</b><small>${cs.length} clubes · ${s('n', cs)} acampantes (${s('dbv', cs)}/${s('dir', cs)}) · ${cs.filter((c) => c.dir_id).length} directores na app</small>
+    return `<div class="row" data-r="${esc(r)}"><div class="t"><b>${esc(r)}</b><small>${cs.length} clubes · ${s('vao', cs)} vão (${s('vao_dbv', cs)}/${s('vao_dir', cs)})${s('desist', cs) ? ` · <span style="color:var(--red)">${s('desist', cs)} desistiram</span>` : ''} · ${cs.filter((c) => c.dir_id).length} directores na app</small>
      <div style="display:flex;gap:10px;margin-top:6px"><div style="flex:1"><small style="color:var(--mut)">Pago ${pp}%</small><div class="bar ${pp < 40 ? 'r' : pp < 80 ? 'o' : ''}"><span style="width:${pp}%"></span></div></div><div style="flex:1"><small style="color:var(--mut)">Checklist ${pc}%</small><div class="bar ${pc < 40 ? 'r' : pc < 80 ? 'o' : ''}"><span style="width:${pc}%"></span></div></div></div></div></div>`; }).join('')}</div>`
     : `<div class="acts" style="margin-top:0"><a class="btn sec" href="#/visao">Ver os ${ls.length} clubes</a></div>`}
   <h2>Clubes com mais acampantes</h2>
@@ -984,7 +1007,18 @@ V.geral = async (el) => {
   el.querySelectorAll('[data-r]').forEach((r) => (r.onclick = () => verClubes(r.dataset.r, '')));
   el.querySelectorAll('.row[data-id]').forEach((r) => (r.onclick = () => { S.clube = +r.dataset.id; st.set('cs_clube', S.clube); location.hash = '#/clube/painel'; }));
   if ($('#vp')) $('#vp').onclick = mPedidos; if ($('#vr')) $('#vr').onclick = mRemessas; $('#kt').onclick = mRemessas;
+  $('#kdz').onclick = () => mDesistencias(ls);
 };
+// desistências de toda a Missão (ou região): por motivo e por clube
+function mDesistencias(ls) {
+  const cs = ls.filter((c) => c.desist).sort((a, b) => b.desist - a.desist);
+  modal(`<h3>Desistências</h3><p class="sub">Marcadas pelos directores. Não há reembolso; estas pessoas não contam como acampantes nem devem transporte.</p>
+   <div class="list">${cs.map((c) => `<div class="row" data-id="${c.id}"><div class="t"><b>${esc(c.nome)}</b><small>${esc(c.regiao)} · ${Object.entries(c.desist_m).map(([k, q]) => `${esc(k)}: ${q}`).join(' · ')}</small></div><b>${c.desist}</b></div>`).join('') || '<p class="sub">Ainda ninguém desistiu.</p>'}</div>
+   <div class="acts">${cs.length ? '<button class="btn sec" id="xd">Excel (CSV)</button>' : ''}<button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
+    m.querySelectorAll('[data-id]').forEach((r) => (r.onclick = () => { fechar(); S.clube = +r.dataset.id; st.set('cs_clube', S.clube); filtro = 'des'; location.hash = '#/clube/pessoas'; }));
+    if ($('#xd', m)) $('#xd', m).onclick = () => baixar('desistencias.csv', csv(['Região', 'Clube', 'Desistiram', 'Motivos'], cs.map((c) => [c.regiao, c.nome, c.desist, Object.entries(c.desist_m).map(([k, q]) => `${k}: ${q}`).join(' | ')])));
+  });
+}
 async function mPedidos() {
   const ps = await api('GET', '/pedidos'), M = missao();
   modal(`<h3>Pedidos dos clubes</h3><p class="sub">Inscrições fechadas: só a Missão inclui ou retira acampantes.</p>

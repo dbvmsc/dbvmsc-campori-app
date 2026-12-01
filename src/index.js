@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.0.2';
+const VERSAO = '5.1';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -69,45 +69,49 @@ async function metricas(DB, ids, coord = false) {
   const VAL = `CASE WHEN p.categoria='Desbravador' THEN k.valor_dbv ELSE k.valor_dir END`;
   const EXTRA = `(SELECT COUNT(*) FROM contribuicoes k WHERE k.clube_id=p.clube_id AND ${VAL}>0) =
         (SELECT COUNT(*) FROM contrib_pagas x JOIN contribuicoes k ON k.id=x.contribuicao_id WHERE x.participante_id=p.id AND ${VAL}>0)`;
-  const [p, t, e1, e2, i1, i2, fc, rp] = await DB.batch([
+  const [p, t, e1, e2, i1, i2, fc, rp, dm] = await DB.batch([
     DB.prepare(`SELECT clube_id, COUNT(*) n, SUM(categoria='Desbravador') dbv, SUM(categoria<>'Desbravador') dir,
-      SUM(pago_inscricao AND pago_transporte AND
+      SUM(COALESCE(desistiu,0)) desist, SUM(COALESCE(desistiu,0)=0 AND categoria='Desbravador') vao_dbv, SUM(COALESCE(desistiu,0)=0 AND categoria<>'Desbravador') vao_dir,
+      SUM(COALESCE(desistiu,0)=0 AND pago_inscricao AND pago_transporte AND
         (SELECT COUNT(*) FROM contribuicoes k WHERE k.clube_id=p.clube_id AND ${VAL}>0) =
         (SELECT COUNT(*) FROM contrib_pagas x JOIN contribuicoes k ON k.id=x.contribuicao_id WHERE x.participante_id=p.id AND ${VAL}>0)) pagos,
-      SUM(pago_inscricao AND transp_validado AND ${EXTRA}) pagos_v,
+      SUM(COALESCE(desistiu,0)=0 AND pago_inscricao AND transp_validado AND ${EXTRA}) pagos_v,
       SUM(pago_inscricao * CASE WHEN categoria='Desbravador' THEN ? ELSE ? END + pago_transporte * ?) recebido,
       SUM(pago_inscricao * CASE WHEN categoria='Desbravador' THEN ? ELSE ? END + COALESCE(transp_validado,0) * ?) recebido_v,
       SUM(pago_transporte) transp_rec, SUM(transp_remessa IS NOT NULL AND COALESCE(transp_validado,0)=0) transp_rep, SUM(COALESCE(transp_validado,0)) transp_val,
-      SUM(categoria='Desbravador' AND autorizacao=0) sem_aut, SUM(ficha_medica=0) sem_ficha
+      SUM(COALESCE(desistiu,0)=0 AND categoria='Desbravador' AND autorizacao=0) sem_aut, SUM(COALESCE(desistiu,0)=0 AND ficha_medica=0) sem_ficha
       FROM participantes p WHERE clube_id IN (${q}) GROUP BY clube_id`).bind(ev.taxa_dbv, ev.taxa_dir, ev.transporte, ev.taxa_dbv, ev.taxa_dir, ev.transporte, ...ids),
     DB.prepare(`SELECT c.id clube_id, COUNT(*) total, SUM(COALESCE(t.feita,0)) feitas,
       SUM(COALESCE(t.feita,0)=0 AND ${PRAZO} < ?) atrasadas
       FROM clubes c CROSS JOIN tarefa_modelo m LEFT JOIN tarefas t ON t.clube_id=c.id AND t.ordem=m.ordem
       WHERE c.id IN (${q}) GROUP BY c.id`).bind(ev.inicio, d, ...ids),
-    DB.prepare(`SELECT k.clube_id, SUM(${VAL}) devido_extra FROM contribuicoes k JOIN participantes p ON p.clube_id=k.clube_id WHERE k.clube_id IN (${q}) GROUP BY k.clube_id`).bind(...ids),
+    DB.prepare(`SELECT k.clube_id, SUM(${VAL}) devido_extra FROM contribuicoes k JOIN participantes p ON p.clube_id=k.clube_id WHERE COALESCE(p.desistiu,0)=0 AND k.clube_id IN (${q}) GROUP BY k.clube_id`).bind(...ids),
     DB.prepare(`SELECT p.clube_id, SUM(${VAL}) recebido_extra FROM contrib_pagas x JOIN participantes p ON p.id=x.participante_id JOIN contribuicoes k ON k.id=x.contribuicao_id WHERE p.clube_id IN (${q}) GROUP BY p.clube_id`).bind(...ids),
     DB.prepare(`SELECT clube_id, COUNT(*) itens FROM itens WHERE clube_id IN (${q}) GROUP BY clube_id`).bind(...ids),
     DB.prepare(`SELECT p.clube_id, COUNT(*) tem FROM itens_tem t JOIN participantes p ON p.id=t.participante_id JOIN itens i ON i.id=t.item_id WHERE p.clube_id IN (${q}) GROUP BY p.clube_id`).bind(...ids),
     DB.prepare(`SELECT p.clube_id, COUNT(*) fichas FROM fichas f JOIN participantes p ON p.id=f.participante_id WHERE f.completa=1 AND p.clube_id IN (${q}) GROUP BY p.clube_id`).bind(...ids),
     DB.prepare(`SELECT clube_id, COUNT(*) rem_pend FROM remessas WHERE estado='pendente' AND clube_id IN (${q}) GROUP BY clube_id`).bind(...ids),
+    DB.prepare(`SELECT clube_id, COALESCE(NULLIF(CASE WHEN instr(desist_motivo,' — ')>0 THEN substr(desist_motivo,1,instr(desist_motivo,' — ')-1) ELSE desist_motivo END,''),'Outro') motivo, COUNT(*) k FROM participantes WHERE desistiu=1 AND clube_id IN (${q}) GROUP BY clube_id, motivo`).bind(...ids),
   ]);
   const out = {};
-  for (const id of ids) out[id] = { n: 0, dbv: 0, dir: 0, pagos: 0, pagos_v: 0, recebido: 0, recebido_v: 0, transp_rec: 0, transp_rep: 0, transp_val: 0, rem_pend: 0, sem_aut: 0, sem_ficha: 0, total: 0, feitas: 0, atrasadas: 0, devido_extra: 0, recebido_extra: 0, itens: 0, tem: 0, fichas: 0 };
+  for (const id of ids) out[id] = { desist: 0, vao_dbv: 0, vao_dir: 0, desist_m: {}, n: 0, dbv: 0, dir: 0, pagos: 0, pagos_v: 0, recebido: 0, recebido_v: 0, transp_rec: 0, transp_rep: 0, transp_val: 0, rem_pend: 0, sem_aut: 0, sem_ficha: 0, total: 0, feitas: 0, atrasadas: 0, devido_extra: 0, recebido_extra: 0, itens: 0, tem: 0, fichas: 0 };
   for (const r of [p, t, e1, e2, i1, i2, fc, rp].flatMap((x) => x.results)) for (const [k, v] of Object.entries(r)) out[r.clube_id][k] = v ?? 0;
+  for (const r of dm.results) out[r.clube_id].desist_m[r.motivo] = r.k;
   for (const id of ids) {
-    const o = out[id];
+    const o = out[id]; o.vao = o.n - o.desist; // desistentes: continuam no historial, mas não contam como acampantes
     // a Missão e as Regiões só contam o transporte validado; o director vê o que recolheu
     if (coord) { o.pagos = o.pagos_v; o.recebido = o.recebido_v; }
-    o.devido = o.dbv * ev.taxa_dbv + o.dir * ev.taxa_dir + o.n * ev.transporte + o.devido_extra;
+    o.devido = o.dbv * ev.taxa_dbv + o.dir * ev.taxa_dir + o.vao * ev.transporte + o.devido_extra; // sem reembolso: a inscrição de quem desistiu conta
     o.recebido += o.recebido_extra;
     o.pct_material = o.n && o.itens ? Math.round((o.tem / (o.n * o.itens)) * 100) : 0;
     o.pct_pago = o.devido ? Math.round((o.recebido / o.devido) * 100) : 0;
     const a = [];
     if (!o.n) a.push('Sem acampantes registados');
-    else if (!o.dir) a.push('Sem adultos inscritos');
-    else if (o.dbv / o.dir > ev.racio_max) a.push(`Mais de ${ev.racio_max} desbravadores por adulto`);
+    else if (!o.vao) a.push('Todos desistiram');
+    else if (!o.vao_dir) a.push('Sem adultos inscritos');
+    else if (o.vao_dbv / o.vao_dir > ev.racio_max) a.push(`Mais de ${ev.racio_max} desbravadores por adulto`);
     if (o.atrasadas) a.push(`${o.atrasadas} tarefa(s) atrasada(s)`);
-    if (d > ev.prazo_cobranca && o.n && o.pagos < o.n) a.push(`${o.n - o.pagos} por pagar`);
+    if (d > ev.prazo_cobranca && o.vao && o.pagos < o.vao) a.push(`${o.vao - o.pagos} por pagar`);
     if (d > ev.prazo_cobranca && o.sem_aut) a.push(`${o.sem_aut} sem autorização`);
     o.alertas = a;
   }
@@ -131,15 +135,15 @@ async function criarConta(DB, b) {
 const nrmIA = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const kzIA = (n) => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' Kz';
 async function detalheClubeIA(DB, c, ev) {
-  const ps = (await DB.prepare('SELECT id, nome, categoria, nascimento, pago_inscricao, pago_transporte, transp_remessa, transp_validado, autorizacao, ficha_medica FROM participantes WHERE clube_id=? ORDER BY categoria, nome').bind(c.id).all()).results;
+  const ps = (await DB.prepare('SELECT id, nome, categoria, nascimento, pago_inscricao, pago_transporte, transp_remessa, transp_validado, autorizacao, ficha_medica, desistiu, desist_motivo FROM participantes WHERE clube_id=? ORDER BY categoria, nome').bind(c.id).all()).results;
   const ks = (await DB.prepare('SELECT * FROM contribuicoes WHERE clube_id=?').bind(c.id).all()).results;
   const pg = (await DB.prepare('SELECT x.participante_id, x.contribuicao_id FROM contrib_pagas x JOIN participantes p ON p.id=x.participante_id WHERE p.clube_id=?').bind(c.id).all()).results;
   const pagas = {}; for (const x of pg) (pagas[x.participante_id] ||= new Set()).add(x.contribuicao_id);
   const it = (await DB.prepare('SELECT i.nome, COUNT(t.participante_id) n FROM itens i LEFT JOIN itens_tem t ON t.item_id=i.id WHERE i.clube_id=? GROUP BY i.id').bind(c.id).all()).results;
   const tr = (p) => (!p.pago_transporte ? 'por pagar' : p.transp_validado ? 'validado pela Missão' : p.transp_remessa != null ? 'reportado à Missão' : 'recolhido pelo director');
   const id = (n) => (n ? Math.floor((Date.parse(ev.inicio) - Date.parse(n)) / 31557600000) : '?');
-  let o = `\nACAMPANTES DO CLUBE ${c.nome} (${ps.length}): nome | categoria | idade | inscrição | transporte | ${ks.map((k) => k.nome).join(' | ')}${ks.length ? ' | ' : ''}autorização | ficha médica entregue\n`;
-  o += ps.map((p) => [p.nome, p.categoria, id(p.nascimento), p.pago_inscricao ? 'paga' : 'por pagar', tr(p), ...ks.map((k) => (pagas[p.id]?.has(k.id) ? 'pago' : 'por pagar')), p.autorizacao ? 'sim' : 'não', p.ficha_medica ? 'sim' : 'não'].join(' | ')).join('\n');
+  let o = `\nACAMPANTES DO CLUBE ${c.nome} (${ps.length}, dos quais ${ps.filter((p) => p.desistiu).length} desistiram): nome | situação | categoria | idade | inscrição | transporte | ${ks.map((k) => k.nome).join(' | ')}${ks.length ? ' | ' : ''}autorização | ficha médica entregue\n`;
+  o += ps.map((p) => [p.nome, p.desistiu ? 'DESISTIU (' + (p.desist_motivo || 'Outro') + ')' : 'vai', p.categoria, id(p.nascimento), p.pago_inscricao ? 'paga' : 'por pagar', tr(p), ...ks.map((k) => (pagas[p.id]?.has(k.id) ? 'pago' : 'por pagar')), p.autorizacao ? 'sim' : 'não', p.ficha_medica ? 'sim' : 'não'].join(' | ')).join('\n');
   if (ks.length) o += `\nCONTRIBUIÇÕES DO CLUBE: ${ks.map((k) => `${k.nome} (dbv ${kzIA(k.valor_dbv)}, direcção ${kzIA(k.valor_dir)})`).join('; ')}`;
   if (it.length) o += `\nMATERIAL (quantos já têm): ${it.map((i) => `${i.nome} ${i.n}/${ps.length}`).join('; ')}`;
   return o;
@@ -147,13 +151,13 @@ async function detalheClubeIA(DB, c, ev) {
 async function contextoIA(DB, u, q) {
   const ev = await DB.prepare('SELECT * FROM evento WHERE id=1').first();
   let o = `EVENTO: ${ev.nome}, ${ev.local}, de ${ev.inicio} a ${ev.fim}. Taxa de inscrição: desbravador ${kzIA(ev.taxa_dbv)}, direcção ${kzIA(ev.taxa_dir)}. Transporte: ${kzIA(ev.transporte)} por pessoa. Prazo de cobrança aos membros: ${ev.prazo_cobranca}. Prazo do transporte: ${ev.prazo_transporte}. Hoje: ${hoje()}.
-NOTA: o transporte passa por 3 etapas (recolhido pelo director → reportado à Missão → validado pela Missão); para a Missão só conta como pago o validado.\n`;
+NOTA: quem desistiu continua inscrito (sem reembolso da inscrição) mas não vai ao Campori nem deve transporte. O transporte passa por 3 etapas (recolhido pelo director → reportado à Missão → validado pela Missão); para a Missão só conta como pago o validado.\n`;
   const w = u.papel === 'director' ? 'WHERE c.id=' + +u.clube_id : u.papel === 'regional' ? 'WHERE c.regiao_id=' + +u.regiao_id : '';
   const cl = (await DB.prepare(`SELECT c.id, c.nome, c.inscritos_oficial, r.nome regiao, COALESCE(d.nome, c.contacto_nome) dir, COALESCE(d.telefone, c.contacto_tel) tel FROM clubes c JOIN regioes r ON r.id=c.regiao_id
     LEFT JOIN utilizadores d ON d.clube_id=c.id AND d.papel='director' AND COALESCE(d.funcao,'director')='director' AND d.ativo=1 ${w} GROUP BY c.id ORDER BY r.nome, c.nome`).all()).results;
   const m = await metricas(DB, cl.map((c) => c.id), u.papel !== 'director');
   const linha = (c) => { const x = m[c.id] || {}, insc = Math.max(c.inscritos_oficial ?? 0, x.n || 0);
-    return `${c.nome} [${c.regiao}] | director ${c.dir || '—'} ${c.tel || ''} | inscritos ${insc} (com nome ${x.n || 0}, sem nome ${Math.max(0, insc - (x.n || 0))}; ${x.dbv || 0} dbv, ${x.dir || 0} direcção) | recebido ${kzIA(x.recebido)} de ${kzIA(x.devido)} | transporte: recolhido ${x.transp_rec || 0}, à espera de validação ${x.transp_rep || 0}, validado ${x.transp_val || 0} | alertas: ${(x.alertas || []).join('; ') || 'nenhum'}`; };
+    return `${c.nome} [${c.regiao}] | director ${c.dir || '—'} ${c.tel || ''} | inscritos ${insc} (com nome ${x.n || 0}, sem nome ${Math.max(0, insc - (x.n || 0))}; ${x.dbv || 0} dbv, ${x.dir || 0} direcção; desistiram ${x.desist || 0}, vão ${x.vao || 0}) | recebido ${kzIA(x.recebido)} de ${kzIA(x.devido)} | transporte: recolhido ${x.transp_rec || 0}, à espera de validação ${x.transp_rep || 0}, validado ${x.transp_val || 0} | alertas: ${(x.alertas || []).join('; ') || 'nenhum'}`; };
   if (u.papel === 'director') {
     const c = cl[0]; if (!c) return o + 'Sem clube.';
     o += `\nO SEU CLUBE: ${linha(c)}\n` + await detalheClubeIA(DB, c, ev);
@@ -797,9 +801,19 @@ ${ctx}`;
         await DB.prepare((await body()).sim ? `INSERT OR IGNORE INTO ${tab} VALUES (?,?)` : `DELETE FROM ${tab} WHERE participante_id=? AND ${col}=?`).bind(pp.id, ok.id).run();
         return json({ ok: true });
       }
-      const b = await body(), F = ['nome', 'nascimento', 'telefone', 'encarregado', 'pago_inscricao', 'pago_transporte', 'autorizacao', 'ficha_medica', 'obs', ...(missao ? ['categoria'] : [])];
-      const v = {}; for (const k of F) if (b[k] !== undefined) v[k] = k.startsWith('pago') || k === 'autorizacao' || k === 'ficha_medica' ? (+b[k] ? 1 : 0) : k === 'nascimento' ? dataISO(b[k]) : k === 'nome' ? limpaNome(b[k]) : String(b[k]).trim().slice(0, 300);
+      const b = await body(), F = ['nome', 'nascimento', 'telefone', 'encarregado', 'pago_inscricao', 'pago_transporte', 'autorizacao', 'ficha_medica', 'obs', 'desistiu', 'desist_motivo', ...(missao ? ['categoria'] : [])];
+      const v = {}; for (const k of F) if (b[k] !== undefined) v[k] = k.startsWith('pago') || k === 'autorizacao' || k === 'ficha_medica' || k === 'desistiu' ? (+b[k] ? 1 : 0) : k === 'nascimento' ? dataISO(b[k]) : k === 'nome' ? limpaNome(b[k]) : String(b[k]).trim().slice(0, 300);
       if (v.categoria && !['Desbravador', 'Direção'].includes(v.categoria)) throw new E('Categoria inválida');
+      // a inscrição foi confirmada pela Missão: o director não a altera
+      if (v.pago_inscricao !== undefined && !missao) {
+        const cur = M === 'PUT' ? await DB.prepare('SELECT pago_inscricao FROM participantes WHERE id=? AND clube_id=?').bind(+p[3], c.id).first() : null;
+        if (cur && cur.pago_inscricao !== v.pago_inscricao && Object.keys(v).length === 1) throw new E('A inscrição é confirmada pela Missão: só a Missão pode alterar');
+        delete v.pago_inscricao;
+      }
+      // desistência: o director marca e fica logo registada (sem reembolso)
+      if (v.desistiu === 1) { v.desist_em = hoje(); v.desist_por = u.nome; v.desist_motivo = (v.desist_motivo || 'Outro').slice(0, 120); }
+      else if (v.desistiu === 0) { v.desist_em = null; v.desist_por = null; v.desist_motivo = ''; }
+      else delete v.desist_motivo;
       // transporte já reportado à Missão: o director não o pode desmarcar; a Missão pode (anula também a validação)
       if (M === 'PUT' && v.pago_transporte === 0) {
         const cur = await DB.prepare('SELECT transp_remessa FROM participantes WHERE id=? AND clube_id=?').bind(+p[3], c.id).first();
