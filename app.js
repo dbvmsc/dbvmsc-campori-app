@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.3';
+const VERSAO = '5.3.2';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -508,6 +508,11 @@ V.visao = async (el) => {
   const nrm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), AF = ALERTAS.find((x) => x[0] === alertaF);
   const f = ls.filter((c) => (!reg || c.regiao === reg) && (!AF || AF[2](c))).sort((a, b) => b.alertas.length - a.alertas.length || a.nome.localeCompare(b.nome));
   const s = (k) => f.reduce((a, c) => a + c[k], 0), npd = ls.reduce((a, c) => a + c.pedidos, 0);
+  const agrupa = M && !reg && f.length > 12;
+  const linhaClube = (c) => `<div class="row clube" data-id="${c.id}" data-txt="${esc(norm(c.nome + ' ' + c.regiao + ' ' + (c.ct_nome || '') + ' ' + (c.ct_tel || '')))}"><div class="t"><b>${esc(c.nome)}</b><small>${esc(c.regiao)} · ${c.n} com nome${c.desist ? ` · <b style="color:var(--red)">🚫 ${c.desist} desistiram</b>` : ''}${semNomeDe(c) ? ` · <b style="color:var(--red)">faltam ${semNomeDe(c)} nomes</b> (oficial ${c.inscritos_oficial})` : ''} <br>👤 ${c.ct_nome ? esc(c.ct_nome) : '<span style="color:var(--red)">sem nome do director</span>'}${c.ct_tel ? ' · ' + esc(c.ct_tel) : ' · <span style="color:var(--red)">sem telefone</span>'}${c.dir_id ? '' : ' · <span style="color:var(--mut)">sem acesso à app</span>'}</small>
+    <div style="display:flex;gap:10px;margin-top:6px"><div style="flex:1"><small style="color:var(--mut)">Pago ${c.pct_pago}%</small><div class="bar ${c.pct_pago < 40 ? 'r' : c.pct_pago < 80 ? 'o' : ''}"><span style="width:${c.pct_pago}%"></span></div></div><div style="flex:1"><small style="color:var(--mut)">Checklist ${pct(c.feitas, c.total)}%</small><div class="bar ${pct(c.feitas, c.total) < 40 ? 'r' : 'o'}"><span style="width:${pct(c.feitas, c.total)}%"></span></div></div></div>
+    <div>${c.pedidos ? `<span class="tag w">📨 ${c.pedidos} pedido(s)</span>` : ''}${c.alertas.map((a) => `<span class="tag no">${esc(a)}</span>`).join('')}</div></div>
+    ${c.ct_tel || M ? `<div class="acoes">${botoesContacto(c.ct_nome, c.ct_tel, c.nome)}${M ? `<button class="acao gerir" data-dir="${c.id}">${IC.gerir}<span>Gerir</span></button>` : ''}</div>` : ''}</div>`;
   const nrm2 = ls.reduce((a, c) => a + (c.rem_pend || 0), 0);
   el.innerHTML = `${npd ? `<div class="alert" style="cursor:pointer" id="vp">📨 <b>${npd} pedido(s)</b> de inclusão/retirada à espera de resposta. Toque para ver.</div>` : ''}${nrm2 ? `<div class="alert" style="cursor:pointer" id="vr">🚌 <b>${nrm2} reporte(s) de transporte</b> à espera de validação. Toque para ver.</div>` : ''}<h1>Clubes</h1><p class="sub">${M ? 'Toda a Missão' : 'Região ' + esc(S.me.regiao?.nome)} · ${f.length} clubes · faltam ${dias(S.me.hoje, ev.inicio)} dias</p>
   <div class="grid"><div class="card kpi"><small>Inscritos</small><b>${oficiais(f).of}</b><i>${s('n')} com nome na app${oficiais(f).sem ? ` · <b style="font-size:inherit;display:inline;color:var(--red)">${oficiais(f).sem} sem nome</b>` : ''}</i></div><div class="card kpi gold"><small>Pago</small><b>${pct(s('recebido'), s('devido'))}%</b><i>${kz(s('recebido'))}</i></div>
@@ -515,13 +520,12 @@ V.visao = async (el) => {
   <div class="tools" style="margin-top:12px"><input type="search" id="bu" placeholder="Procurar clube ou director…" value="${esc(busca)}">
    ${M ? `<select id="rg"><option value="">Todas as regiões</option>${[...new Set(ls.map((c) => c.regiao))].sort().map((r) => `<option ${r === reg ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}
    <select id="fa"><option value="">Todos os clubes</option>${ALERTAS.map(([k, t]) => `<option value="${k}" ${alertaF === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-  <div class="list" id="lst">${f.map((c) => `<div class="row clube" data-id="${c.id}" data-txt="${esc(norm(c.nome + ' ' + c.regiao + ' ' + (c.ct_nome || '') + ' ' + (c.ct_tel || '')))}"><div class="t"><b>${esc(c.nome)}</b><small>${esc(c.regiao)} · ${c.n} com nome${c.desist ? ` · <b style="color:var(--red)">🚫 ${c.desist} desistiram</b>` : ''}${semNomeDe(c) ? ` · <b style="color:var(--red)">faltam ${semNomeDe(c)} nomes</b> (oficial ${c.inscritos_oficial})` : ''} <br>👤 ${c.ct_nome ? esc(c.ct_nome) : '<span style="color:var(--red)">sem nome do director</span>'}${c.ct_tel ? ' · ' + esc(c.ct_tel) : ' · <span style="color:var(--red)">sem telefone</span>'}${c.dir_id ? '' : ' · <span style="color:var(--mut)">sem acesso à app</span>'}</small>
-    <div style="display:flex;gap:10px;margin-top:6px"><div style="flex:1"><small style="color:var(--mut)">Pago ${c.pct_pago}%</small><div class="bar ${c.pct_pago < 40 ? 'r' : c.pct_pago < 80 ? 'o' : ''}"><span style="width:${c.pct_pago}%"></span></div></div><div style="flex:1"><small style="color:var(--mut)">Checklist ${pct(c.feitas, c.total)}%</small><div class="bar ${pct(c.feitas, c.total) < 40 ? 'r' : 'o'}"><span style="width:${pct(c.feitas, c.total)}%"></span></div></div></div>
-    <div>${c.pedidos ? `<span class="tag w">📨 ${c.pedidos} pedido(s)</span>` : ''}${c.alertas.map((a) => `<span class="tag no">${esc(a)}</span>`).join('')}</div></div>
-    ${c.ct_tel || M ? `<div class="acoes">${botoesContacto(c.ct_nome, c.ct_tel, c.nome)}${M ? `<button class="acao gerir" data-dir="${c.id}">${IC.gerir}<span>Gerir</span></button>` : ''}</div>` : ''}</div>`).join('') || `<div class="empty">${reg || alertaF ? 'Nenhum clube com estes filtros.' : 'Sem clubes.'}</div>`}</div>
+  <div class="list" id="lst">${!f.length ? `<div class="empty">${reg || alertaF ? 'Nenhum clube com estes filtros.' : 'Sem clubes.'}</div>` : agrupa ? [...new Set(f.map((c) => c.regiao))].sort().map((r) => { const cs = f.filter((c) => c.regiao === r), sr = (k) => cs.reduce((a, c) => a + c[k], 0), na = cs.filter((c) => c.alertas.length).length;
+    return `<details class="grp"><summary><div class="t"><b>${esc(r)}</b><small>${cs.length} clube(s) · ${oficiais(cs).of} inscritos · pago ${pct(sr('recebido'), sr('devido'))}%</small></div>${na ? `<span class="tag no">⚠️ ${na}</span>` : '<span class="tag ok">✓</span>'}</summary><div class="list">${cs.map(linhaClube).join('')}</div></details>`; }).join('') : f.map(linhaClube).join('')}</div>
   <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn gold" id="dpc">🩺 Documentos por clube</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
-  $('#bu').oninput = (e) => { busca = e.target.value; filtraLinhas($('#lst'), busca); };
-  if (busca) filtraLinhas($('#lst'), busca);
+  const grp = () => el.querySelectorAll('details.grp').forEach((d) => { d.open = !!busca; d.style.display = busca && !d.querySelector('.row.clube:not([hidden])') ? 'none' : ''; });
+  $('#bu').oninput = (e) => { busca = e.target.value; filtraLinhas($('#lst'), busca); grp(); };
+  if (busca) { filtraLinhas($('#lst'), busca); grp(); }
   if ($('#rg')) $('#rg').onchange = (e) => { reg = e.target.value; redesenhar(); };
   $('#fa').onchange = (e) => { alertaF = e.target.value; redesenhar(); };
   $('#ex').onclick = () => baixar('clubes_campori.csv', csv(['Região', 'Clube', 'Director (contacto)', 'Telefone', 'Acampantes', 'Desbravadores', 'Direcção', 'Desistiram', 'Vão', 'Tudo pago', '% pago', 'Sem autorização', 'Sem ficha', '% material', 'Checklist', 'Alertas'], f.map((c) => [c.regiao, c.nome, c.ct_nome, c.ct_tel, c.n, c.dbv, c.dir, c.desist, c.vao, c.pagos, c.pct_pago, c.sem_aut, c.sem_ficha, c.pct_material, `${c.feitas}/${c.total}`, c.alertas.join(' | ')])));
@@ -695,9 +699,10 @@ V.fichas = async (el) => {
   const l = ps.filter((p) => !filtroF || est(p) === filtroF), nC = ps.filter((p) => est(p) === 'completa').length;
   el.innerHTML = `<h1>Fichas</h1><p class="sub">Ficha individual de cada acampante: dados, encarregado, saúde e autorizações. Só a direcção do clube e a Missão a vêem.</p>
    <div class="card">${barra(`Fichas completas: ${nC} de ${ps.length}`, pct(nC, ps.length))}</div>
+   <div class="acts noprint" style="margin-top:10px"><button class="btn" id="dcp">🖨️ Documentos do Campori</button></div>
    <div class="chips" style="margin-top:12px">${[['', 'Todas'], ['vazia', 'Por preencher'], ['incompleta', 'Incompletas'], ['completa', 'Completas']].map(([k, n]) => `<button data-f="${k}" class="${filtroF === k ? 'on' : ''}">${n} (${k ? ps.filter((p) => est(p) === k).length : ps.length})</button>`).join('')}</div>
    <div class="list">${l.map((p) => `<div class="row" data-p="${p.id}"><div class="t"><b>${esc(p.nome)}</b><small>${p.categoria}${F[p.id] ? ' · actualizada ' + dt(F[p.id].atualizado_em.slice(0, 10)) + (F[p.id].atualizado_por ? ' por ' + esc(F[p.id].atualizado_por.split(' ')[0]) : '') : ''}</small></div><span class="tag ${E[est(p)][0]}">${E[est(p)][1]}</span></div>`).join('') || '<div class="empty">Ninguém neste filtro.</div>'}</div>
-   <div class="acts noprint"><button class="btn" id="dcp">🖨️ Documentos do Campori</button><button class="btn gold" id="rs">🩺 Resumo de saúde</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
+   <div class="acts noprint"><button class="btn gold" id="rs">🩺 Resumo de saúde</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
   el.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filtroF = b.dataset.f; render(); }));
   el.querySelectorAll('[data-p]').forEach((r) => (r.onclick = () => mFicha(+r.dataset.p, ed)));
   $('#rs', el).onclick = resumoSaude;
@@ -731,11 +736,22 @@ async function mFicha(pid, ed) {
       try { const r = await api('PUT', `/c/${S.clube}/fichas/${pid}`, { dados }); fechar(); toast(r.completa ? 'Ficha completa ✅' : 'Ficha guardada (ainda incompleta)'); render(); } catch (er) { toast(er.message, 1); } };
   });
 }
+// mostra o documento dentro da app (no iPhone, uma janela nova ficava sem botão para voltar)
+function verDoc(titulo, html) {
+  fechaDoc();
+  const v = document.createElement('div'); v.id = 'docv';
+  v.innerHTML = `<div class="dvb"><button class="btn sec" id="dvx">← Voltar</button><b>${esc(titulo)}</b><button class="btn" id="dvp">${IC.print} Imprimir / PDF</button></div><iframe title="${esc(titulo)}"></iframe>`;
+  document.body.append(v); document.body.style.overflow = 'hidden';
+  const fr = v.querySelector('iframe'); fr.srcdoc = html;
+  $('#dvx', v).onclick = () => history.back();
+  $('#dvp', v).onclick = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('Não foi possível imprimir', 1); } };
+  history.pushState({ doc: 1 }, '');
+}
+function fechaDoc() { const v = document.getElementById('docv'); if (v) { v.remove(); document.body.style.overflow = ''; } }
+window.addEventListener('popstate', fechaDoc);
 function janelaImpressao(titulo, corpo, css = '') {
-  const w = window.open('', '_blank'); if (!w) return toast('Permita janelas pop-up para imprimir', 1);
-  w.document.write(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>body{font:13px/1.45 system-ui,Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;border-bottom:1px solid #999;margin:16px 0 6px;padding-bottom:3px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eef2f8;font-size:11px}.cab{display:flex;gap:14px;align-items:center;border-bottom:3px solid #0B2A4A;padding-bottom:8px;margin-bottom:8px}.cab img{height:64px}.ass{margin-top:40px;display:flex;gap:40px}.ass div{flex:1;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:12px}@media print{body{margin:10mm}}${css}</style></head><body>
-   <div class="cab"><img src="${location.origin}/logo.png"><div><h1>${esc(titulo)}</h1><div>${esc(S.me.evento.nome)} · ${esc(S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome || '')}</div></div></div>${corpo}<script>setTimeout(()=>print(),400)<\/script></body></html>`);
-  w.document.close();
+  verDoc(titulo, `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>body{font:13px/1.45 system-ui,Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;border-bottom:1px solid #999;margin:16px 0 6px;padding-bottom:3px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eef2f8;font-size:11px}.cab{display:flex;gap:14px;align-items:center;border-bottom:3px solid #0B2A4A;padding-bottom:8px;margin-bottom:8px}.cab img{height:64px}.ass{margin-top:40px;display:flex;gap:40px}.ass div{flex:1;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:12px}@media print{body{margin:10mm}}${css}</style></head><body>
+   <div class="cab"><img src="${location.origin}/logo.png"><div><h1>${esc(titulo)}</h1><div>${esc(S.me.evento.nome)} · ${esc(S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome || '')}</div></div></div>${corpo}</body></html>`);
 }
 function imprimirFicha(p, d) {
   const linha = ([k, l]) => `<tr><th style="width:42%">${esc(l)}</th><td>${esc(d[k] && /^\d{4}-\d{2}-\d{2}$/.test(d[k]) ? dt(d[k]) + '/' + d[k].slice(0, 4) : d[k] || '')}</td></tr>`;
@@ -762,9 +778,7 @@ const DOC_CSS = `@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:12p
  td.f{font-family:'Courier New',monospace;font-size:11.5px}.ass{display:flex;gap:40px;margin-top:38px}.ass div{flex:1;border-top:1px solid #111;text-align:center;padding-top:3px;font-size:11px}
  .tx p{margin:4px 0 8px;text-align:justify}.tx b{display:block;margin-top:8px}.rod{font-size:9.5px;color:#666;text-align:right;margin-top:6px}`;
 function janelaDoc(titulo, paginas) {
-  const w = window.open('', '_blank'); if (!w) return toast('Permita janelas pop-up para imprimir', 1);
-  w.document.write(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${DOC_CSS}</style></head><body>${paginas.join('')}<script>setTimeout(()=>print(),500)<\/script></body></html>`);
-  w.document.close();
+  verDoc(titulo, `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(titulo)}</title><style>${DOC_CSS}@media screen{body{padding:14px;max-width:820px;margin:auto}.pg{border-bottom:2px dashed #bbb;margin-bottom:18px;padding-bottom:18px}}</style></head><body>${paginas.join('')}</body></html>`);
 }
 const docTopo = (t) => `<div class="tt"><img src="${location.origin}/logo.png"><div><h1>${t}</h1><small>CAMPORI 2026</small></div><span style="width:54px"></span></div>`;
 const vv = (x, cls = '') => `<span class="v ${cls}">${esc(x ?? '')}</span>`;
