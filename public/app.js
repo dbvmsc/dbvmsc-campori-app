@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.3.3';
+const VERSAO = '5.3.4';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -1241,15 +1241,17 @@ function mostraSenha(nome, r, tel) {
 }
 // Missão: criar os acessos dos directores de uma vez (um pedido por clube, para não exceder os limites do servidor)
 function mAcessosLote(ls) {
-  const regs = [...new Set(ls.map((c) => c.regiao))].sort(); let rg = '';
+  const regs = [...new Set(ls.map((c) => c.regiao))].sort(); let rg = '', refaz = false;
   const desenhar = () => {
-    const f = ls.filter((c) => !c.dir_id && (!rg || c.regiao === rg)), ok = f.filter((c) => c.contacto_nome && c.contacto_tel), sem = f.filter((c) => !(c.contacto_nome && c.contacto_tel));
+    const f = ls.filter((c) => (!c.dir_id || (refaz && c.dir_novo)) && (!rg || c.regiao === rg)), tem = (c) => c.dir_id || (c.contacto_nome && c.contacto_tel), ok = f.filter(tem), sem = f.filter((c) => !tem(c)), novos = ls.filter((c) => c.dir_id && c.dir_novo && (!rg || c.regiao === rg)).length;
     $('.sheet').innerHTML = `<h3>Acessos em lote</h3><p class="sub">Cria o acesso do director de cada clube que ainda não tem, com o nome e o telefone guardados no contacto do clube. Cada um recebe uma senha provisória e tem de a trocar no primeiro acesso.</p>
      <label>Região</label><select id="lr"><option value="">Todas as regiões</option>${regs.map((r) => `<option ${r === rg ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+     <label class="chk" style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-weight:500"><input type="checkbox" id="rf" ${refaz ? 'checked' : ''} style="width:auto;margin-top:3px"><span><b>Refazer</b>: gerar senhas novas para os directores que já têm acesso mas <b>ainda não entraram</b> (${novos}). As senhas antigas deixam de funcionar.</span></label>
      <div class="alert ok" style="margin-top:12px">✅ <b>${ok.length}</b> clube(s) prontos a receber acesso.</div>
      ${sem.length ? `<div class="alert">⚠️ <b>${sem.length}</b> sem nome ou telefone do director (complete em ⚙️ Gerir → Contacto):<br><small>${sem.map((c) => esc(c.nome)).join(', ')}</small></div>` : ''}
      <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button>${ok.length ? `<button class="btn" id="go">Criar ${ok.length} acesso(s)</button>` : ''}</div>`;
     $('#lr').onchange = (e) => { rg = e.target.value; desenhar(); };
+    $('#rf').onchange = (e) => { refaz = e.target.checked; desenhar(); };
     if ($('#go')) $('#go').onclick = () => criar(ok);
   };
   const criar = async (ok) => {
@@ -1257,7 +1259,7 @@ function mAcessosLote(ls) {
     const res = [], err = [];
     for (const [i, c] of ok.entries()) {
       $('.sheet').innerHTML = `<h3>A criar acessos…</h3><p>${i + 1} de ${ok.length}: <b>${esc(c.nome)}</b></p><div class="bar"><span style="width:${pct(i, ok.length)}%"></span></div><p class="sub">Não feche esta janela.</p>`;
-      try { res.push({ c, r: await api('POST', '/contas', { nome: c.contacto_nome, telefone: c.contacto_tel, papel: 'director', clube_id: c.id }) }); }
+      try { res.push({ c: { ...c, contacto_nome: c.contacto_nome || c.dir_nome, contacto_tel: c.contacto_tel || c.dir_tel }, r: c.dir_id ? await api('POST', `/contas/${c.dir_id}/senha`) : await api('POST', '/contas', { nome: c.contacto_nome, telefone: c.contacto_tel, papel: 'director', clube_id: c.id }) }); }
       catch (e) { err.push({ c, e: e.message }); }
     }
     CACHE.clear?.();
