@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.3.2';
+const VERSAO = '5.3.3';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -522,7 +522,7 @@ V.visao = async (el) => {
    <select id="fa"><option value="">Todos os clubes</option>${ALERTAS.map(([k, t]) => `<option value="${k}" ${alertaF === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
   <div class="list" id="lst">${!f.length ? `<div class="empty">${reg || alertaF ? 'Nenhum clube com estes filtros.' : 'Sem clubes.'}</div>` : agrupa ? [...new Set(f.map((c) => c.regiao))].sort().map((r) => { const cs = f.filter((c) => c.regiao === r), sr = (k) => cs.reduce((a, c) => a + c[k], 0), na = cs.filter((c) => c.alertas.length).length;
     return `<details class="grp"><summary><div class="t"><b>${esc(r)}</b><small>${cs.length} clube(s) · ${oficiais(cs).of} inscritos · pago ${pct(sr('recebido'), sr('devido'))}%</small></div>${na ? `<span class="tag no">⚠️ ${na}</span>` : '<span class="tag ok">✓</span>'}</summary><div class="list">${cs.map(linhaClube).join('')}</div></details>`; }).join('') : f.map(linhaClube).join('')}</div>
-  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn gold" id="dpc">🩺 Documentos por clube</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
+  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="exa">${IC.csv} Excel de todos os acampantes</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn gold" id="dpc">🩺 Documentos por clube</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
   const grp = () => el.querySelectorAll('details.grp').forEach((d) => { d.open = !!busca; d.style.display = busca && !d.querySelector('.row.clube:not([hidden])') ? 'none' : ''; });
   $('#bu').oninput = (e) => { busca = e.target.value; filtraLinhas($('#lst'), busca); grp(); };
   if (busca) { filtraLinhas($('#lst'), busca); grp(); }
@@ -532,6 +532,11 @@ V.visao = async (el) => {
   el.querySelectorAll('.row[data-id]').forEach((r) => (r.onclick = (e) => { if (e.target.closest('a,button')) return; S.clube = +r.dataset.id; st.set('cs_clube', S.clube); location.hash = '#/clube/painel'; }));
   el.querySelectorAll('[data-dir]').forEach((b) => (b.onclick = () => mAcesso(ls.find((c) => c.id === +b.dataset.dir))));
   if (M) { $('#dpc').onclick = () => mDocsPorClube(ls); $('#al').onclick = () => mAcessosLote(ls); $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
+  $('#exa').onclick = async () => { try { const L = await api('GET', '/acampantes');
+    const tr = (x) => (x.transp_validado ? 'Validado pela Missão' : x.transp_remessa ? 'Reportado à Missão' : x.pago_transporte ? 'Recolhido no clube' : 'Não pago');
+    baixar('acampantes_todos_campori.csv', csv(['Nº', 'Região', 'Clube', 'Nome', 'Categoria', 'Data de nascimento', 'Idade', 'Situação', 'Motivo da desistência', 'Inscrição', 'Transporte'],
+      L.map((x, i) => [i + 1, x.regiao, x.clube, x.nome, x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção', x.nascimento || '', idade(x.nascimento) ?? '', x.desistiu ? 'Desistiu' : 'Vai ao Campori', x.desistiu ? (x.desist_motivo || '') : '', x.pago_inscricao ? 'Paga' : 'Não paga', tr(x)])));
+    toast(`${L.length} acampantes exportados`); } catch (e) { toast(e.message, 1); } };
   $('#pds').onclick = mPedidos; if ($('#vp')) $('#vp').onclick = mPedidos; $('#rms').onclick = mRemessas; if ($('#vr')) $('#vr').onclick = mRemessas;
   el.insertAdjacentHTML('beforeend', `<p class="sub noprint" style="text-align:center;margin-top:18px">${instalada() ? '' : '<a href="#" onclick="event.preventDefault();mInstalar()">📲 Instalar a app</a> · '}<a href="#" id="cs">Trocar a minha senha</a></p>`);
   $('#cs', el).onclick = (e) => { e.preventDefault(); mSenha(false); };

@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.3.2';
+const VERSAO = '5.3.3';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -296,6 +296,12 @@ ${ctx}`;
   }
 
   // Visão geral (Regional / Missão)
+  if (p[0] === 'acampantes' && M === 'GET') {
+    if (!missao && u.papel !== 'regional') throw new E('Sem permissão', 403);
+    const q = `SELECT r.nome regiao, c.nome clube, p.nome, p.categoria, p.nascimento, COALESCE(p.desistiu,0) desistiu, p.desist_motivo, p.pago_inscricao, p.pago_transporte, p.transp_remessa, p.transp_validado
+      FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id ${missao ? '' : 'WHERE c.regiao_id=?'} ORDER BY r.nome, c.nome, (p.categoria<>'Desbravador'), p.nome`;
+    return json((await (missao ? DB.prepare(q) : DB.prepare(q).bind(u.regiao_id)).all()).results);
+  }
   if (p[0] === 'visao') {
     if (u.papel === 'director') throw new E('Sem permissão', 403);
     const w = u.papel === 'regional' ? 'WHERE c.regiao_id=' + +u.regiao_id : '';
