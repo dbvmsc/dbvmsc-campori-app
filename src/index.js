@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.4.1';
+const VERSAO = '5.5';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -256,9 +256,30 @@ async function api(req, DB, url, env = {}) {
     await criarConta(DB, { ...(await body()), papel: 'missao', trocar: 0 });
     return json({ ok: true });
   }
+  // ---- auto-registo de REGIONAIS (público, com código; a conta só funciona depois de a Missão aceitar) ----
+  if (p[0] === 'registo') {
+    const ev = await DB.prepare('SELECT codigo_registo FROM evento WHERE id=1').first();
+    const cod = String(url.searchParams.get('c') || '').trim();
+    const b = M === 'POST' ? await body() : {};
+    if (!ev?.codigo_registo || (M === 'GET' ? cod : String(b.c || '').trim()) !== ev.codigo_registo) throw new E('Link de registo inválido ou expirado. Peça o link actual à Coordenação.', 403);
+    if (M === 'GET') return json({ regioes: (await DB.prepare('SELECT id, nome FROM regioes ORDER BY nome').all()).results });
+    const t = tel(b.telefone), nome = String(b.nome || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (nome.length < 5) throw new E('Escreva o nome completo');
+    if (!/^9\d{8}$/.test(t || '')) throw new E('Telefone inválido (9 dígitos, começa por 9)');
+    if (String(b.senha || '').length < 6) throw new E('A senha precisa de pelo menos 6 caracteres');
+    const rg = await DB.prepare('SELECT id FROM regioes WHERE id=?').bind(+b.regiao_id).first();
+    if (!rg) throw new E('Escolha a região');
+    const fn = b.funcao === 'vice' ? 'vice' : 'regional', salt = rnd(16), h = await hash(String(b.senha), salt);
+    const ja = await DB.prepare('SELECT id, ativo, pendente FROM utilizadores WHERE telefone=?').bind(t).first();
+    if (ja && ja.ativo) throw new E('Já existe uma conta activa com este telefone. Entre com ele ou peça ajuda à Coordenação.');
+    if (ja) await DB.prepare("UPDATE utilizadores SET nome=?, senha_hash=?, salt=?, papel='regional', regiao_id=?, clube_id=NULL, funcao=?, trocar_senha=0, ativo=0, pendente=1, pedido_em=datetime('now') WHERE id=?").bind(nome, h, salt, rg.id, fn, ja.id).run();
+    else await DB.prepare("INSERT INTO utilizadores (nome,telefone,senha_hash,salt,papel,regiao_id,funcao,trocar_senha,ativo,pendente,pedido_em) VALUES (?,?,?,?,'regional',?,?,0,0,1,datetime('now'))").bind(nome, t, h, salt, rg.id, fn).run();
+    return json({ ok: true });
+  }
   if (p[0] === 'login' && M === 'POST') {
     const b = await body();
     const u = await DB.prepare('SELECT * FROM utilizadores WHERE (email=? OR telefone=?) AND ativo=1').bind(mail(b.login), tel(b.login)).first();
+    if (!u) { const pd = await DB.prepare('SELECT pendente FROM utilizadores WHERE telefone=? AND pendente=1').bind(tel(b.login)).first(); if (pd) throw new E('O seu pedido de acesso ainda aguarda a aprovação da Coordenação.', 401); }
     if (!u || (await hash(b.senha || '', u.salt)) !== u.senha_hash) { await new Promise((r) => setTimeout(r, 600)); throw new E('Login ou senha incorrectos', 401); }
     const token = rnd(32);
     await DB.prepare("INSERT INTO sessoes VALUES (?,?,datetime('now','+30 days'))").bind(token, u.id).run();
@@ -273,6 +294,22 @@ async function api(req, DB, url, env = {}) {
   if (!u.visto_em || Date.now() - Date.parse(u.visto_em.replace(' ', 'T') + 'Z') > 300000) await DB.prepare("UPDATE utilizadores SET visto_em=datetime('now') WHERE id=?").bind(u.id).run().catch(() => {});
   if (M !== 'GET' && !['logout', 'ia'].includes(p[0])) req._log = { u, p, M, corpo: req.clone() };
   if (p[0] === 'ia' && M === 'POST') req._log = { u, txt: 'usou o assistente' };
+  if (p[0] === 'registos') {
+    if (!missao) throw new E('Só a Missão', 403);
+    if (M === 'GET') {
+      const ev = await DB.prepare('SELECT codigo_registo FROM evento WHERE id=1').first();
+      return json({ codigo: ev?.codigo_registo || '', pedidos: (await DB.prepare("SELECT u.id, u.nome, u.telefone, u.funcao, u.pedido_em, r.nome regiao FROM utilizadores u LEFT JOIN regioes r ON r.id=u.regiao_id WHERE u.pendente=1 ORDER BY u.pedido_em").all()).results });
+    }
+    if (M === 'POST' && p[1] === 'codigo') { const c = 'MSC' + rnd(3).toUpperCase(); await DB.prepare('UPDATE evento SET codigo_registo=? WHERE id=1').bind(c).run(); return json({ codigo: c }); }
+    if (M === 'POST' && p[1]) {
+      const b = await body(), a = await DB.prepare('SELECT * FROM utilizadores WHERE id=? AND pendente=1').bind(+p[1]).first();
+      if (!a) throw new E('Pedido não encontrado (já foi tratado?)', 404);
+      if (b.aceitar) await DB.prepare('UPDATE utilizadores SET ativo=1, pendente=0 WHERE id=?').bind(a.id).run();
+      else await DB.prepare('DELETE FROM utilizadores WHERE id=? AND pendente=1 AND ativo=0').bind(a.id).run();
+      req._log = { u, txt: `${b.aceitar ? 'aceitou' : 'recusou'} o registo de ${a.nome} (regional)` };
+      return json({ ok: true, nome: a.nome, telefone: a.telefone });
+    }
+  }
   if (p[0] === 'actividade' && M === 'GET') {
     if (!missao) throw new E('Só a Missão', 403);
     const [us, ac] = await Promise.all([

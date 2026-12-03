@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.4.1';
+const VERSAO = '5.5';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -72,6 +72,7 @@ tema();
 
 // ---------- arranque / login ----------
 async function iniciar() {
+  if (location.hash.startsWith('#/registo')) return vRegisto();
   if (!S.token) return (await api('GET', '/estado').catch(() => ({ configurado: 1 }))).configurado ? vLogin() : vSetup();
   try { S.me = await api('GET', '/me'); S.clubes = await api('GET', '/clubes'); } catch (e) { return; }
   if (S.me.user.papel === 'director') api('GET', '/avisos').then((a) => { S.naoLidos = a.filter((x) => !x.lido_em).length; if (S.naoLidos) renderTudo(); }).catch(() => {});
@@ -104,6 +105,23 @@ async function entrar(l, s) { S.token = (await api('POST', '/login', { login: l,
 function vLogin() {
   ecraEntrada('Campori 2026', 'Desbravadores · MSC', '<label>Telefone ou e-mail</label><input name="l" autocomplete="username" inputmode="email" required><label>Senha</label><input name="s" type="password" autocomplete="current-password" required>',
     'Entrar', (f) => entrar(f.l, f.s), '<p class="sub" style="margin-top:14px;font-size:13px">Esqueceu a senha? Peça à Coordenação da Missão.</p>' + (instalada() ? '' : `<div style="margin-top:10px">${botaoInstalar('btn sec')}</div>`));
+}
+// ---------- auto-registo de regionais (link com código; a Missão aceita depois) ----------
+async function vRegisto() {
+  const c = new URLSearchParams(location.hash.split('?')[1] || '').get('c') || '';
+  let regs;
+  try { regs = (await api('GET', '/registo?c=' + encodeURIComponent(c))).regioes; }
+  catch (e) { $('#app').innerHTML = `<div class="login"><div class="card"><img class="logo" src="/logo.png" alt=""><h1>Link inválido</h1><p class="sub">${esc(e.message)}</p><a class="btn" href="/">Ir para a entrada</a></div></div>`; return; }
+  ecraEntrada('Registo de Regional', 'Campori 2026 · Desbravadores MSC<br>Preencha os seus dados. A Coordenação vai confirmar o seu acesso.',
+    `<label>Nome completo</label><input name="nome" required autocomplete="name"><label>Telefone (será o seu login)</label><input name="telefone" inputmode="tel" required placeholder="9XX XXX XXX">
+     <label>Região</label><select name="regiao_id" required><option value="">Escolha a sua região</option>${regs.map((r) => `<option value="${r.id}">${esc(r.nome)}</option>`).join('')}</select>
+     <label>Função</label><select name="funcao"><option value="regional">Regional</option><option value="vice">Vice-regional</option></select>
+     <label>Escolha uma senha (mín. 6)</label><input name="senha" type="password" minlength="6" required autocomplete="new-password"><label>Repita a senha</label><input name="senha2" type="password" minlength="6" required autocomplete="new-password">`,
+    'Enviar pedido', async (f) => {
+      if (f.senha !== f.senha2) throw new Error('As senhas não são iguais');
+      await api('POST', '/registo', { ...f, c });
+      $('#app').innerHTML = `<div class="login"><div class="card"><img class="logo" src="/logo.png" alt=""><h1>Pedido enviado ✅</h1><p class="sub">Obrigado, ${esc(f.nome.split(' ')[0])}! A Coordenação vai confirmar o seu acesso. Depois entre com o seu <b>telefone</b> e a <b>senha que escolheu</b>.</p><a class="btn" href="/">Ir para a entrada</a></div></div>`;
+    }, '<p class="sub" style="margin-top:14px;font-size:13px">Este registo é só para Regionais. Os directores recebem o acesso da Coordenação.</p>');
 }
 function vSetup() {
   ecraEntrada('Primeira configuração', 'Crie a conta da Coordenação da Missão.', '<label>Nome</label><input name="nome" required><label>E-mail</label><input name="email" type="email" required><label>Senha (mín. 6)</label><input name="senha" type="password" minlength="6" required>',
@@ -523,7 +541,7 @@ V.visao = async (el) => {
    <select id="fa"><option value="">Todos os clubes</option>${ALERTAS.map(([k, t]) => `<option value="${k}" ${alertaF === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
   <div class="list" id="lst">${!f.length ? `<div class="empty">${reg || alertaF ? 'Nenhum clube com estes filtros.' : 'Sem clubes.'}</div>` : agrupa ? [...new Set(f.map((c) => c.regiao))].sort().map((r) => { const cs = f.filter((c) => c.regiao === r), sr = (k) => cs.reduce((a, c) => a + c[k], 0), na = cs.filter((c) => c.alertas.length).length;
     return `<details class="grp"><summary><div class="t"><b>${esc(r)}</b><small>${cs.length} clube(s) · ${oficiais(cs).of} inscritos · pago ${pct(sr('recebido'), sr('devido'))}%</small></div>${na ? `<span class="tag no">⚠️ ${na}</span>` : '<span class="tag ok">✓</span>'}</summary><div class="list">${cs.map(linhaClube).join('')}</div></details>`; }).join('') : f.map(linhaClube).join('')}</div>
-  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="exa">${IC.csv} Excel de todos os acampantes</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn gold" id="dpc">🩺 Documentos por clube</button><button class="btn gold" id="act">🟢 Actividade</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
+  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="exa">${IC.csv} Excel de todos os acampantes</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn gold" id="dpc">🩺 Documentos por clube</button><button class="btn gold" id="act">🟢 Actividade</button><button class="btn sec" id="rgs">Regionais<span id="rgn"></span></button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
   const grp = () => el.querySelectorAll('details.grp').forEach((d) => { d.open = !!busca; d.style.display = busca && !d.querySelector('.row.clube:not([hidden])') ? 'none' : ''; });
   $('#bu').oninput = (e) => { busca = e.target.value; filtraLinhas($('#lst'), busca); grp(); };
   if (busca) { filtraLinhas($('#lst'), busca); grp(); }
@@ -532,7 +550,7 @@ V.visao = async (el) => {
   $('#ex').onclick = () => baixar('clubes_campori.csv', csv(['Região', 'Clube', 'Director (contacto)', 'Telefone', 'Acampantes', 'Desbravadores', 'Direcção', 'Desistiram', 'Vão', 'Tudo pago', '% pago', 'Sem autorização', 'Sem ficha', '% material', 'Checklist', 'Alertas'], f.map((c) => [c.regiao, c.nome, c.ct_nome, c.ct_tel, c.n, c.dbv, c.dir, c.desist, c.vao, c.pagos, c.pct_pago, c.sem_aut, c.sem_ficha, c.pct_material, `${c.feitas}/${c.total}`, c.alertas.join(' | ')])));
   el.querySelectorAll('.row[data-id]').forEach((r) => (r.onclick = (e) => { if (e.target.closest('a,button')) return; S.clube = +r.dataset.id; st.set('cs_clube', S.clube); location.hash = '#/clube/painel'; }));
   el.querySelectorAll('[data-dir]').forEach((b) => (b.onclick = () => mAcesso(ls.find((c) => c.id === +b.dataset.dir))));
-  if (M) { $('#act').onclick = () => (location.hash = '#/actividade'); $('#dpc').onclick = () => mDocsPorClube(ls); $('#al').onclick = () => mAcessosLote(ls); $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
+  if (M) { api('GET', '/registos').then((r) => { if (r.pedidos.length && $('#rgn')) { $('#rgn').innerHTML = ` · <b style="color:var(--red)">📝 ${r.pedidos.length} pedido(s)</b>`; } }).catch(() => {}); $('#act').onclick = () => (location.hash = '#/actividade'); $('#dpc').onclick = () => mDocsPorClube(ls); $('#al').onclick = () => mAcessosLote(ls); $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
   $('#exa').onclick = async () => { try { const L = await api('GET', '/acampantes');
     const tr = (x) => (x.transp_validado ? 'Validado pela Missão' : x.transp_remessa ? 'Reportado à Missão' : x.pago_transporte ? 'Recolhido no clube' : 'Não pago');
     baixar('acampantes_todos_campori.csv', csv(['Nº', 'Região', 'Clube', 'Nome', 'Categoria', 'Data de nascimento', 'Idade', 'Situação', 'Motivo da desistência', 'Inscrição', 'Transporte'],
@@ -1381,11 +1399,24 @@ async function mCoordenacao() {
   });
 }
 async function mRegionais() {
-  const [rs, regs] = await Promise.all([api('GET', '/contas'), api('GET', '/regioes')]);
-  modal(`<h3>Regionais</h3><div class="list">${rs.map((r) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(r.nome)}</b><small>${esc(r.regiao)} · ${esc(r.telefone || r.email)}</small></div><button class="tag b" data-rs="${r.id}">Repor senha</button></div>`).join('') || '<p class="sub">Ainda sem regionais.</p>'}</div>
+  const [rs, regs, RG] = await Promise.all([api('GET', '/contas'), api('GET', '/regioes'), api('GET', '/registos')]);
+  const link = `${location.origin}/#/registo?c=${RG.codigo}`, FN = { vice: 'Vice-regional', regional: 'Regional' };
+  const msgLink = `Maranata, queridos Regionais! 🙏🏽\n\nPara terem acesso à app do *Campori 2026*, registem-se neste link:\n${link}\n\nPreencham o nome, o telefone, a região e escolham uma senha. Depois de a Coordenação confirmar, entrem com o vosso *telefone* e a *senha que escolheram*.\n\n_Coordenação dos Desbravadores da MSC_`;
+  modal(`<h3>Regionais</h3>
+   <div class="card" style="background:var(--bg)"><b>📝 Link de registo para Regionais</b><p class="sub" style="margin:4px 0 8px">Envie no grupo. Cada regional regista-se e escolhe a senha; o acesso só funciona depois de o aceitar aqui.</p>
+    <input readonly value="${esc(link)}" id="lnk" onclick="this.select()"><div class="acts" style="margin-top:8px"><button class="btn sec" id="cpl">Copiar link</button><a class="btn green" target="_blank" rel="noopener" href="${wa('', msgLink)}">${IC.wa} Enviar no WhatsApp</a><button class="btn sec" id="ncd">Trocar código</button></div></div>
+   <h3 style="margin-top:14px">Pedidos de acesso (${RG.pedidos.length})</h3>
+   <div class="list">${RG.pedidos.map((x) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(x.nome)}</b><small>${esc(FN[x.funcao] || 'Regional')} · ${esc(x.regiao || '')} · ${esc(x.telefone)}</small></div><button class="tag ok" data-ac="${x.id}">✅ Aceitar</button><button class="tag no" data-rc="${x.id}">❌</button></div>`).join('') || '<p class="sub">Sem pedidos pendentes.</p>'}</div>
+   <h3 style="margin-top:14px">Regionais com acesso (${rs.length})</h3><div class="list">${rs.map((r) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(r.nome)}</b><small>${esc(r.regiao)} · ${esc(r.telefone || r.email)}</small></div><button class="tag b" data-rs="${r.id}">Repor senha</button></div>`).join('') || '<p class="sub">Ainda sem regionais.</p>'}</div>
    <h3 style="margin-top:16px">Novo regional</h3><form id="f"><label>Nome</label><input name="nome" required><div class="fl"><div><label>Telefone</label><input name="telefone" inputmode="tel" required></div><div><label>Região</label><select name="regiao_id">${regs.map((r) => `<option value="${r.id}">${esc(r.nome)}</option>`).join('')}</select></div></div>
    <div class="acts"><button type="button" class="btn sec" onclick="fechar()">Fechar</button><button class="btn">Criar acesso</button></div></form>`, (m) => {
     m.querySelectorAll('[data-rs]').forEach((b) => (b.onclick = async () => { const r = rs.find((x) => x.id === +b.dataset.rs); mostraSenha(r.nome, await api('POST', `/contas/${r.id}/senha`), r.telefone); }));
+    $('#cpl', m).onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copiado ✓'); } catch { $('#lnk', m).select(); document.execCommand('copy'); toast('Link copiado ✓'); } };
+    $('#ncd', m).onclick = async () => { if (!confirm('Trocar o código do link? O link antigo deixa de funcionar.')) return; await api('POST', '/registos/codigo'); mRegionais(); };
+    m.querySelectorAll('[data-rc]').forEach((b) => (b.onclick = async () => { const x = RG.pedidos.find((y) => y.id === +b.dataset.rc); if (!confirm(`Recusar o pedido de ${x.nome}?`)) return; await api('POST', `/registos/${x.id}`, { aceitar: false }); toast('Pedido recusado'); mRegionais(); }));
+    m.querySelectorAll('[data-ac]').forEach((b) => (b.onclick = async () => { const x = RG.pedidos.find((y) => y.id === +b.dataset.ac); await api('POST', `/registos/${x.id}`, { aceitar: true });
+      const txt = `Maranata, ${x.nome.split(' ')[0]}! ✅ O seu acesso de *${FN[x.funcao] || 'Regional'}* (${x.regiao}) à app do *Campori 2026* foi aprovado.\n\n🔗 ${location.origin}\n👤 Login: ${x.telefone}\n🔑 Senha: a que escolheu no registo\n\nDeus abençoe!`;
+      modal(`<h3>Acesso aprovado ✅</h3><p><b>${esc(x.nome)}</b> já pode entrar com o telefone <b>${esc(x.telefone)}</b> e a senha que escolheu.</p><div class="acts"><a class="btn green" target="_blank" rel="noopener" href="${wa(x.telefone, txt)}">${IC.wa} Avisar no WhatsApp</a><button class="btn sec" id="vt">Voltar aos regionais</button></div>`, (m2) => ($('#vt', m2).onclick = mRegionais)); }));
     $('#f', m).onsubmit = async (e) => { e.preventDefault(); const b = { nome: e.target.nome.value, telefone: e.target.telefone.value, regiao_id: +e.target.regiao_id.value, papel: 'regional' };
       try { mostraSenha(b.nome, await api('POST', '/contas', b), b.telefone); } catch (er) { toast(er.message, 1); } };
   });
