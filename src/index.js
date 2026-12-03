@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.3.4';
+const VERSAO = '5.4';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -118,12 +118,57 @@ async function metricas(DB, ids, coord = false) {
   return out;
 }
 
+// ===== registo de actividade (quem fez o quê e quando; nunca dados de saúde) =====
+const nomeP = async (DB, id) => ((await DB.prepare('SELECT nome FROM participantes WHERE id=?').bind(+id).first()) || {}).nome || '';
+const ETQ = { pago_inscricao: 'inscrição', pago_transporte: 'transporte', autorizacao: 'autorização', ficha_medica: 'ficha médica', desistiu: 'desistência' };
+async function registar(DB, L) {
+  const u = L.u; let txt = L.txt || '', cid = u.clube_id;
+  if (!txt) {
+    const p = L.p, M = L.M; let b = {}; try { b = await L.corpo.json(); } catch {}
+    if (p[0] === 'c') {
+      cid = +p[1]; const sec = p[2];
+      if (sec === 'participantes' && p[3] && M === 'PUT') {
+        const n = await nomeP(DB, p[3]), k = Object.keys(b);
+        if (k.includes('desistiu')) txt = b.desistiu ? `marcou a desistência de ${n}` : `anulou a desistência de ${n}`;
+        else if (k.length === 1 && ETQ[k[0]]) txt = `${b[k[0]] ? 'marcou' : 'desmarcou'} ${ETQ[k[0]]} de ${n}`;
+        else if (k.length === 1 && k[0].startsWith('c_')) txt = `${b[k[0]] ? 'marcou' : 'desmarcou'} uma contribuição de ${n}`;
+        else txt = `actualizou os dados de ${n}`;
+      } else if (sec === 'participantes' && M === 'DELETE') txt = 'retirou um acampante';
+      else if (sec === 'fichas') txt = `actualizou a ficha de ${await nomeP(DB, p[3])}`;
+      else if (sec === 'remessas') txt = 'reportou o transporte à Missão';
+      else if (sec === 'pedidos') txt = 'fez um pedido à Missão';
+      else if (sec === 'envios') txt = 'enviou mensagem aos pais';
+      else if (sec === 'tarefas') txt = 'actualizou a checklist';
+      else if (sec === 'itens') txt = 'actualizou o material';
+      else if (sec === 'contribuicoes') txt = 'alterou as contribuições do clube';
+      else if (sec === 'importar') txt = 'importou acampantes';
+      else txt = `alterou ${sec || 'o clube'}`;
+    } else if (p[0] === 'me') txt = 'trocou a senha';
+    else if (p[0] === 'remessas') txt = 'tratou um reporte de transporte';
+    else if (p[0] === 'pedidos') txt = 'respondeu a um pedido';
+    else if (p[0] === 'contas') txt = 'geriu acessos';
+    else if (p[0] === 'avisos') txt = 'publicou ou leu um aviso';
+    else txt = `fez uma alteração (${p[0]})`;
+  }
+  const cl = cid ? await DB.prepare('SELECT nome FROM clubes WHERE id=?').bind(cid).first() : null;
+  await DB.batch([DB.prepare('INSERT INTO actividade (user_id,user_nome,papel,clube_id,clube_nome,accao) VALUES (?,?,?,?,?,?)').bind(u.id, u.nome, u.papel, cid || null, cl?.nome || '', txt.slice(0, 200)),
+    DB.prepare("DELETE FROM actividade WHERE em < datetime('now','-60 days')")]);
+}
+
 async function criarConta(DB, b) {
   const email = mail(b.email), t = tel(b.telefone);
   if (!b.nome) throw new E('Indique o nome');
   if (!email && !t) throw new E('Indique telefone ou e-mail');
   if (t && !/^9\d{8}$/.test(t)) throw new E('Telefone inválido (9 dígitos, começa por 9)');
   const senha = b.senha || rnd(3), salt = rnd(16);
+  // conta desactivada (ou do mesmo clube) com o mesmo telefone/e-mail: reaproveita-a em vez de dar erro
+  const velha = await DB.prepare('SELECT id, ativo, clube_id FROM utilizadores WHERE (telefone=? AND ? IS NOT NULL) OR (email=? AND ? IS NOT NULL)').bind(t, t, email, email).first();
+  if (velha && (!velha.ativo || (b.clube_id && velha.clube_id === +b.clube_id))) {
+    await DB.batch([DB.prepare('UPDATE utilizadores SET nome=?, senha_hash=?, salt=?, papel=?, regiao_id=?, clube_id=?, trocar_senha=?, funcao=?, ativo=1 WHERE id=?')
+      .bind(b.nome.trim(), await hash(senha, salt), salt, b.papel, b.regiao_id || null, b.clube_id || null, b.trocar ?? 1, b.funcao === 'secretario' ? 'secretario' : 'director', velha.id),
+      DB.prepare('DELETE FROM sessoes WHERE user_id=?').bind(velha.id)]);
+    return { login: email || t, senha };
+  }
   try {
     await DB.prepare('INSERT INTO utilizadores (nome,email,telefone,senha_hash,salt,papel,regiao_id,clube_id,trocar_senha,funcao) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .bind(b.nome.trim(), email, t, await hash(senha, salt), salt, b.papel, b.regiao_id || null, b.clube_id || null, b.trocar ?? 1, b.funcao === 'secretario' ? 'secretario' : 'director').run();
@@ -188,10 +233,14 @@ NOTA: quem desistiu continua inscrito (sem reembolso da inscrição) mas não va
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
-    try { return await api(req, env.DB, url, env); }
+    try {
+      const res = await api(req, env.DB, url, env);
+      if (req._log && res.ok) { const t = registar(env.DB, req._log).catch(() => {}); ctx?.waitUntil ? ctx.waitUntil(t) : await t; }
+      return res;
+    }
     catch (e) { return json({ erro: e instanceof E ? e.message : 'Erro interno: ' + e.message }, e.s || 500); }
   },
 };
@@ -213,6 +262,7 @@ async function api(req, DB, url, env = {}) {
     if (!u || (await hash(b.senha || '', u.salt)) !== u.senha_hash) { await new Promise((r) => setTimeout(r, 600)); throw new E('Login ou senha incorrectos', 401); }
     const token = rnd(32);
     await DB.prepare("INSERT INTO sessoes VALUES (?,?,datetime('now','+30 days'))").bind(token, u.id).run();
+    req._log = { u, txt: 'entrou na app' };
     return json({ token });
   }
 
@@ -220,6 +270,18 @@ async function api(req, DB, url, env = {}) {
   const u = tk && await DB.prepare(`SELECT u.* FROM sessoes s JOIN utilizadores u ON u.id=s.user_id WHERE s.token=? AND s.expira>datetime('now') AND u.ativo=1`).bind(tk).first();
   if (!u) throw new E('Sessão expirada. Entre novamente.', 401);
   const missao = u.papel === 'missao';
+  if (!u.visto_em || Date.now() - Date.parse(u.visto_em.replace(' ', 'T') + 'Z') > 300000) await DB.prepare("UPDATE utilizadores SET visto_em=datetime('now') WHERE id=?").bind(u.id).run().catch(() => {});
+  if (M !== 'GET' && !['logout', 'ia'].includes(p[0])) req._log = { u, p, M, corpo: req.clone() };
+  if (p[0] === 'ia' && M === 'POST') req._log = { u, txt: 'usou o assistente' };
+  if (p[0] === 'actividade' && M === 'GET') {
+    if (!missao) throw new E('Só a Missão', 403);
+    const [us, ac] = await Promise.all([
+      DB.prepare(`SELECT u.id, u.nome, u.papel, u.telefone, u.visto_em, u.trocar_senha, c.nome clube, r.nome regiao,
+        (SELECT COUNT(*) FROM actividade a WHERE a.user_id=u.id AND a.em >= datetime('now','start of day')) hoje
+        FROM utilizadores u LEFT JOIN clubes c ON c.id=u.clube_id LEFT JOIN regioes r ON r.id=u.regiao_id WHERE u.ativo=1 AND u.papel IN ('director','regional') ORDER BY u.visto_em DESC`).all(),
+      DB.prepare('SELECT * FROM actividade ORDER BY id DESC LIMIT ?').bind(Math.min(+url.searchParams.get('n') || 150, 2000)).all()]);
+    return json({ agora: new Date().toISOString().slice(0, 19).replace('T', ' '), utilizadores: us.results, accoes: ac.results });
+  }
 
   if (p[0] === 'logout') { await DB.prepare('DELETE FROM sessoes WHERE token=?').bind(tk).run(); return json({ ok: true }); }
   if (p[0] === 'me' && M === 'GET') {

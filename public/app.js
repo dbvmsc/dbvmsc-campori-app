@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.3.4';
+const VERSAO = '5.4';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -522,7 +522,7 @@ V.visao = async (el) => {
    <select id="fa"><option value="">Todos os clubes</option>${ALERTAS.map(([k, t]) => `<option value="${k}" ${alertaF === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
   <div class="list" id="lst">${!f.length ? `<div class="empty">${reg || alertaF ? 'Nenhum clube com estes filtros.' : 'Sem clubes.'}</div>` : agrupa ? [...new Set(f.map((c) => c.regiao))].sort().map((r) => { const cs = f.filter((c) => c.regiao === r), sr = (k) => cs.reduce((a, c) => a + c[k], 0), na = cs.filter((c) => c.alertas.length).length;
     return `<details class="grp"><summary><div class="t"><b>${esc(r)}</b><small>${cs.length} clube(s) · ${oficiais(cs).of} inscritos · pago ${pct(sr('recebido'), sr('devido'))}%</small></div>${na ? `<span class="tag no">⚠️ ${na}</span>` : '<span class="tag ok">✓</span>'}</summary><div class="list">${cs.map(linhaClube).join('')}</div></details>`; }).join('') : f.map(linhaClube).join('')}</div>
-  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="exa">${IC.csv} Excel de todos os acampantes</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn gold" id="dpc">🩺 Documentos por clube</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
+  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="exa">${IC.csv} Excel de todos os acampantes</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn gold" id="dpc">🩺 Documentos por clube</button><button class="btn gold" id="act">🟢 Actividade</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
   const grp = () => el.querySelectorAll('details.grp').forEach((d) => { d.open = !!busca; d.style.display = busca && !d.querySelector('.row.clube:not([hidden])') ? 'none' : ''; });
   $('#bu').oninput = (e) => { busca = e.target.value; filtraLinhas($('#lst'), busca); grp(); };
   if (busca) { filtraLinhas($('#lst'), busca); grp(); }
@@ -531,7 +531,7 @@ V.visao = async (el) => {
   $('#ex').onclick = () => baixar('clubes_campori.csv', csv(['Região', 'Clube', 'Director (contacto)', 'Telefone', 'Acampantes', 'Desbravadores', 'Direcção', 'Desistiram', 'Vão', 'Tudo pago', '% pago', 'Sem autorização', 'Sem ficha', '% material', 'Checklist', 'Alertas'], f.map((c) => [c.regiao, c.nome, c.ct_nome, c.ct_tel, c.n, c.dbv, c.dir, c.desist, c.vao, c.pagos, c.pct_pago, c.sem_aut, c.sem_ficha, c.pct_material, `${c.feitas}/${c.total}`, c.alertas.join(' | ')])));
   el.querySelectorAll('.row[data-id]').forEach((r) => (r.onclick = (e) => { if (e.target.closest('a,button')) return; S.clube = +r.dataset.id; st.set('cs_clube', S.clube); location.hash = '#/clube/painel'; }));
   el.querySelectorAll('[data-dir]').forEach((b) => (b.onclick = () => mAcesso(ls.find((c) => c.id === +b.dataset.dir))));
-  if (M) { $('#dpc').onclick = () => mDocsPorClube(ls); $('#al').onclick = () => mAcessosLote(ls); $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
+  if (M) { $('#act').onclick = () => (location.hash = '#/actividade'); $('#dpc').onclick = () => mDocsPorClube(ls); $('#al').onclick = () => mAcessosLote(ls); $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
   $('#exa').onclick = async () => { try { const L = await api('GET', '/acampantes');
     const tr = (x) => (x.transp_validado ? 'Validado pela Missão' : x.transp_remessa ? 'Reportado à Missão' : x.pago_transporte ? 'Recolhido no clube' : 'Não pago');
     baixar('acampantes_todos_campori.csv', csv(['Nº', 'Região', 'Clube', 'Nome', 'Categoria', 'Data de nascimento', 'Idade', 'Situação', 'Motivo da desistência', 'Inscrição', 'Transporte'],
@@ -652,10 +652,48 @@ function mAssistente() {
 // ===================== MAIS (director) =====================
 V.mais = async (el) => {
   const L = [['pagamentos', 'Pagamentos', 'Quem pagou o quê · transporte'], ['material', 'Material', 'Quem tem o quê'], ['tarefas', 'Checklist', 'Preparação do clube'], ['avisos', 'Avisos', 'Da Missão e da Região'], ['documentos', 'Documentos', 'Regulamento e outros']];
-  el.innerHTML = `<h1>Mais</h1><div class="mais">${L.map(([k, n, d]) => `<a href="#/${k}">${IC[k]}${n}<br><small style="color:var(--mut);font-weight:400">${d}</small></a>`).join('')}
+  if (S.me.user.papel === 'missao') L.unshift(['actividade', 'Actividade', 'Quem está a usar a app']);
+  el.innerHTML = `<h1>Mais</h1><div class="mais">${L.map(([k, n, d]) => `<a href="#/${k}">${IC[k] || '<span style="font-size:22px;display:block;line-height:24px">🟢</span>'}${n}<br><small style="color:var(--mut);font-weight:400">${d}</small></a>`).join('')}
    <a href="#" id="cs">${IC.sair}Trocar senha<br><small style="color:var(--mut);font-weight:400">${esc(S.me.user.login)}</small></a>
    ${instalada() ? '' : `<a href="#" class="inst" onclick="event.preventDefault();mInstalar()"><span style="font-size:22px;display:block;line-height:24px">📲</span>Instalar a app<br><small style="color:var(--mut);font-weight:400">Ícone no ecrã do telemóvel</small></a>`}</div>`;
   $('#cs').onclick = (e) => { e.preventDefault(); mSenha(false); };
+};
+
+// ===================== ACTIVIDADE (só Missão): quem está a usar a app e o que faz =====================
+V.actividade = async (el) => {
+  if (S.me.user.papel !== 'missao') { el.innerHTML = '<div class="empty">Só a Missão.</div>'; return; }
+  const nrm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const D = await api('GET', '/actividade?n=300'), ag = Date.parse(D.agora.replace(' ', 'T') + 'Z');
+  const ms = (t) => (t ? Date.parse(t.replace(' ', 'T') + 'Z') : 0), hj = D.agora.slice(0, 10);
+  const loc = (t) => { const d = new Date(ms(t) + 3600e3).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`; };
+  const rel = (t) => { if (!t) return ''; const m = Math.round((ag - ms(t)) / 60000); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 && t.slice(0, 10) === hj ? `hoje às ${loc(t).slice(6)}` : loc(t); };
+  const est = (x) => (x.visto_em && ag - ms(x.visto_em) < 6 * 60000 ? 'on' : x.visto_em && x.visto_em.slice(0, 10) === hj ? 'hoje' : !x.visto_em && x.trocar_senha ? 'nunca' : 'antes');
+  const U = D.utilizadores.map((x) => ({ ...x, e: est(x) })), cnt = (k) => U.filter((x) => x.e === k).length;
+  const acHoje = D.accoes.filter((a) => a.em.slice(0, 10) === hj).length;
+  let f = 'todos', q = '', sel = null;
+  const TAG = { on: '<span class="tag ok">🟢 Online</span>', hoje: '<span class="tag">Entrou hoje</span>', nunca: '<span class="tag no">Nunca entrou</span>', antes: '' };
+  const desenha = () => {
+    const L = U.filter((x) => (f === 'todos' || (f === 'reg' ? x.papel === 'regional' : x.e === f)) && (!q || nrm(`${x.nome} ${x.clube || ''} ${x.regiao || ''} ${x.telefone || ''}`).includes(nrm(q))));
+    const A = D.accoes.filter((a) => !sel || a.user_id === sel.id);
+    $('#ul', el).innerHTML = L.map((x) => `<div class="row" data-u="${x.id}" style="${sel && sel.id === x.id ? 'outline:2px solid var(--navy)' : ''}"><div class="t"><b>${esc(x.nome)}</b><small>${x.papel === 'regional' ? 'Regional · ' + esc(x.regiao || '') : esc(x.clube || '') + ' · ' + esc(x.regiao || '')}${x.visto_em ? ' · visto ' + rel(x.visto_em) : ''}${x.hoje ? ` · ${x.hoje} acção(ões) hoje` : ''}</small></div>${TAG[x.e]}</div>`).join('') || '<div class="empty">Ninguém com este filtro.</div>';
+    $('#al2', el).innerHTML = `<h3 style="margin:0 0 8px">${sel ? 'Acções de ' + esc(sel.nome) + ' <a href="#" id="tod" style="font-size:13px">(ver todas)</a>' : 'Últimas acções'}</h3>` + (A.map((a) => `<div class="row" style="cursor:default"><div class="t"><b style="font-weight:600">${esc(a.user_nome)}</b><small>${loc(a.em)} · ${esc(a.clube_nome || (a.papel === 'missao' ? 'Missão' : ''))}</small><span style="display:block;font-size:13.5px;margin-top:2px">${esc(a.accao)}</span></div></div>`).join('') || '<div class="empty">Ainda sem acções registadas.</div>');
+    el.querySelectorAll('[data-u]').forEach((r) => (r.onclick = () => { sel = U.find((x) => x.id === +r.dataset.u); desenha(); $('#al2', el).scrollIntoView({ behavior: 'smooth' }); }));
+    if ($('#tod', el)) $('#tod', el).onclick = (e) => { e.preventDefault(); sel = null; desenha(); };
+    el.querySelectorAll('[data-f]').forEach((b) => b.classList.toggle('on', b.dataset.f === f));
+  };
+  el.innerHTML = `<h1>Actividade</h1><p class="sub">Quem está a usar a app e o que faz. Actualizado às ${loc(D.agora).slice(6)}.</p>
+   <div class="kpis"><div class="kpi"><small>Online agora</small><b>${cnt('on')}</b></div><div class="kpi"><small>Entraram hoje</small><b>${cnt('on') + cnt('hoje')}</b></div><div class="kpi"><small>Nunca entraram</small><b>${cnt('nunca')}</b></div><div class="kpi"><small>Acções hoje</small><b>${acHoje}</b></div></div>
+   <div class="chips" style="margin-top:12px">${[['todos', 'Todos (' + U.length + ')'], ['on', '🟢 Online'], ['hoje', 'Entraram hoje'], ['nunca', 'Nunca entraram'], ['reg', 'Regionais']].map(([k, n]) => `<button data-f="${k}">${n}</button>`).join('')}</div>
+   <input id="aq" placeholder="Procurar director, clube ou região" style="margin:10px 0">
+   <div class="list" id="ul"></div><div class="card" id="al2" style="margin-top:14px"></div>
+   <div class="acts noprint"><button class="btn sec" id="rf">↻ Actualizar</button><button class="btn sec" id="x1">${IC.csv} Excel: acessos</button><button class="btn sec" id="x2">${IC.csv} Excel: acções</button></div>`;
+  el.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { f = b.dataset.f; desenha(); }));
+  $('#aq', el).oninput = (e) => { q = e.target.value; desenha(); };
+  $('#rf', el).onclick = () => render();
+  const ES = { on: 'Online', hoje: 'Entrou hoje', nunca: 'Nunca entrou', antes: 'Entrou antes' };
+  $('#x1', el).onclick = () => baixar('actividade_acessos.csv', csv(['Nome', 'Papel', 'Clube', 'Região', 'Telefone', 'Situação', 'Último acesso', 'Acções hoje'], U.map((x) => [x.nome, x.papel === 'regional' ? 'Regional' : 'Director', x.clube || '', x.regiao || '', x.telefone || '', ES[x.e], x.visto_em ? loc(x.visto_em) : '', x.hoje || 0])));
+  $('#x2', el).onclick = () => baixar('actividade_accoes.csv', csv(['Data e hora', 'Quem', 'Clube', 'Acção'], D.accoes.map((a) => [loc(a.em), a.user_nome, a.clube_nome || '', a.accao])));
+  desenha();
 };
 
 // ===================== SECRETARIA DO CLUBE (director / secretário) =====================
