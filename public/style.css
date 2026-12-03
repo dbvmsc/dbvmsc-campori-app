@@ -223,3 +223,5 @@ a.btn{text-decoration:none}
 details.grp{background:var(--card,#fff);border:1px solid var(--line,#e3e8ef);border-radius:16px;margin-bottom:10px;overflow:hidden}details.grp>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer}details.grp>summary::-webkit-details-marker{display:none}details.grp>summary:before{content:'▸';font-size:18px;color:var(--mut);transition:transform .2s}details.grp[open]>summary:before{transform:rotate(90deg)}details.grp>summary .t{flex:1}details.grp>.list{padding:0 10px 10px}
 details.grp>summary .t b,details.grp>summary .t small{display:block}details.grp>summary .t b{font-size:17px;margin-bottom:2px}
 .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}@media(min-width:700px){.kpis{grid-template-columns:repeat(4,1fr)}}.kpis .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px}.kpis .kpi b{display:block;font-size:24px}
+
+a.ib.act-m{display:none;align-items:center;justify-content:center;color:inherit}@media(max-width:999px){a.ib.act-m{display:inline-flex}}
