@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.5';
+const VERSAO = '5.6';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -253,7 +253,7 @@ V.pessoas = async (el) => {
   <div class="tools"><input type="search" id="bp" placeholder="Procurar acampante, encarregado ou telefone…" value="${esc(buscaP)}" autocomplete="off"></div>
   <div class="chips">${Object.entries(F).map(([k, [n, f]]) => `<button data-f="${k}" class="${filtro === k ? 'on' : ''}">${n} (${ps.filter(f).length})</button>`).join('')}</div>
   <div class="list" id="lst">${l.map(linha).join('') || '<div class="empty">Ninguém aqui.</div>'}</div>
-  <div class="acts noprint">${ed ? `<button class="btn gold" id="ct">💰 Contribuições do clube (${ks.length})</button>` : ''}${missao() ? `<button class="btn sec" id="il">${IC.csv} Importar lista</button>` : ''}${papel() === 'director' ? '<button class="btn sec" id="pi">➕ Pedir inclusão à Missão</button>' : ''}<button class="btn sec" onclick="print()">${IC.print} Imprimir</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
+  <div class="acts noprint">${ed ? `<button class="btn gold" id="ct">💰 Contribuições do clube (${ks.length})</button>` : ''}${missao() ? `<button class="btn sec" id="il">${IC.csv} Importar lista</button>` : ''}${papel() === 'director' ? '<div class="alert" style="margin-top:10px">🔒 <b>Lista fechada.</b> Já não é possível pedir inclusões, e as desistências são definitivas.</div>' : ''}<button class="btn sec" onclick="print()">${IC.print} Imprimir</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
   el.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filtro = b.dataset.f; redesenhar(); }));
   const lst = $('#lst', el); $('#bp', el).oninput = (e) => { buscaP = e.target.value; filtraLinhas(lst, buscaP); }; if (buscaP) filtraLinhas(lst, buscaP);
   lst.onclick = (e) => { const r = e.target.closest('.row[data-id]'); if (!r) return; const p = ps.find((x) => x.id === +r.dataset.id), b = e.target.closest('[data-k],[data-c]');
@@ -263,7 +263,6 @@ V.pessoas = async (el) => {
     ps.map((p) => [p.nome, p.desistiu ? 'Desistiu (' + (p.desist_motivo || 'Outro') + ')' : 'Vai', p.categoria, p.encarregado, p.telefone, p.pago_inscricao ? 'Pago' : 'Não', ['Não', 'Recolhido', 'Reportado à Missão', 'Validado pela Missão'][estT(p)], ...ks.map((k) => (!valorK(k, p) ? '—' : p.pagas.includes(k.id) ? 'Pago' : 'Não')), p.autorizacao ? 'Sim' : 'Não', p.ficha_medica ? 'Sim' : 'Não', deve(p, ks), p.obs])));
   if ($('#ct')) $('#ct').onclick = mContrib;
   if ($('#il')) $('#il').onclick = mImportarLista;
-  if ($('#pi')) $('#pi').onclick = () => mPedido({ tipo: 'incluir' });
   if (destaque) { const r = el.querySelector(`.row[data-id="${destaque}"]`); destaque = 0; if (r) { r.classList.add('destaque'); setTimeout(() => r.scrollIntoView({ block: 'center' }), 50); } }
   api('GET', `/c/${S.clube}/pedidos`).then((pd) => { const h = $('#pd'); if (!h || !pd.length) return; const E = { pendente: ['w', 'Pendente'], aceite: ['ok', 'Aceite'], recusado: ['no', 'Recusado'] };
     h.innerHTML = `<div class="card" style="margin-bottom:12px"><b>Pedidos à Missão</b>${pd.slice(0, 6).map((x) => `<div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:14px"><span>${x.tipo === 'incluir' ? '➕ Incluir' : '➖ Retirar'} <b>${esc(x.nome)}</b>${x.resposta ? `<br><small style="color:var(--mut)">${esc(x.resposta)}</small>` : ''}</span><span class="tag ${E[x.estado][0]}">${E[x.estado][1]}</span></div>`).join('')}</div>`; }).catch(() => {});
@@ -284,7 +283,7 @@ async function mPessoa(p, ks) {
    <label>Documentos</label><div class="fl">${ck('autorizacao', 'Autorização dos pais', p.autorizacao)}${ck('ficha_medica', 'Ficha médica', p.ficha_medica)}</div>
    <label>Material que já tem</label><div class="fl">${its.map((i) => ck('itens', i.nome, p.itens.includes(i.id), i.id)).join('')}</div>
    <label>Observações (alergias, medicação…)</label><textarea name="obs">${esc(p.obs)}</textarea>
-   <div class="acts">${p.id && pode() ? (p.desistiu ? '<button type="button" class="btn sec" id="und">↩︎ Anular desistência</button>' : '<button type="button" class="btn sec" id="des">🚫 Marcar desistência</button>') : ''}${p.id && missao() ? '<button type="button" class="btn red" id="del">Retirar</button>' : ''}${p.id && papel() === 'director' ? '<button type="button" class="btn sec" id="pr">Pedir para retirar</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
+   <div class="acts">${p.id && pode() ? (p.desistiu ? '<span class="sub">🔒 Desistência definitiva</span>' : '<button type="button" class="btn sec" id="des">🚫 Marcar desistência</button>') : ''}${p.id && missao() ? '<button type="button" class="btn red" id="del">Retirar</button>' : ''}${p.id && papel() === 'director' ? '<button type="button" class="btn sec" id="pr">Pedir para retirar</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
     if ($('#del', m)) $('#del', m).onclick = async () => { if (!confirm(`Retirar ${p.nome}? O total de inscritos do clube desce 1.`)) return; try { await api('DELETE', `/c/${S.clube}/participantes/${p.id}`); fechar(); toast('Retirado'); render(); } catch (er) { toast(er.message, 1); } };
     if ($('#pr', m)) $('#pr', m).onclick = () => mPedido({ tipo: 'retirar', participante_id: p.id, nome: p.nome });
     if ($('#des', m)) $('#des', m).onclick = () => mDesistencia(p);
@@ -299,7 +298,7 @@ async function mPessoa(p, ks) {
   });
 }
 function mDesistencia(p) {
-  modal(`<h3>Marcar desistência</h3><p class="sub"><b>${esc(p.nome)}</b> deixa de contar como acampante, mas fica no historial do clube. <b>Não há reembolso</b> do que já foi pago. Pode anular depois, se a pessoa voltar.</p>
+  modal(`<h3>Marcar desistência</h3><p class="sub"><b>${esc(p.nome)}</b> deixa de contar como acampante, mas fica no historial do clube. <b>Não há reembolso</b> do que já foi pago. <b>Atenção: a lista está fechada e a desistência é definitiva. A pessoa não poderá voltar a ser incluída.</b></p>
    <form id="f"><label>Motivo</label><div class="chips" id="mt">${MOTIVOS.map((x, i) => `<button type="button" data-m="${esc(x)}" class="${i === 0 ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
    <label>Detalhe (opcional)</label><input name="nota" maxlength="80" placeholder="Ex.: a família não conseguiu pagar o transporte">
    <div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn red">Confirmar desistência</button></div></form>`, (m) => {

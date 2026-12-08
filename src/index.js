@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.5';
+const VERSAO = '5.6';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -865,6 +865,7 @@ ${ctx}`;
       if (M === 'GET') return json((await DB.prepare('SELECT * FROM pedidos WHERE clube_id=? ORDER BY id DESC LIMIT 50').bind(c.id).all()).results);
       if (M !== 'POST' || u.papel !== 'director' || u.clube_id !== c.id) throw new E('Só a direcção do clube faz pedidos', 403);
       const b = await body(), motivo = String(b.motivo || '').trim().slice(0, 300);
+      if (b.tipo !== 'retirar') throw new E('A lista do Campori está fechada: já não é possível pedir inclusões.');
       if (b.tipo === 'retirar') {
         const pp = await DB.prepare('SELECT * FROM participantes WHERE id=? AND clube_id=?').bind(+b.participante_id, c.id).first();
         if (!pp) throw new E('Acampante não encontrado');
@@ -917,7 +918,7 @@ ${ctx}`;
       }
       // desistência: o director marca e fica logo registada (sem reembolso)
       if (v.desistiu === 1) { v.desist_em = hoje(); v.desist_por = u.nome; v.desist_motivo = (v.desist_motivo || 'Outro').slice(0, 120); }
-      else if (v.desistiu === 0) { v.desist_em = null; v.desist_por = null; v.desist_motivo = ''; }
+      else if (v.desistiu === 0) throw new E('A lista do Campori está fechada: uma desistência é definitiva e não pode ser anulada.');
       else delete v.desist_motivo;
       // transporte já reportado à Missão: o director não o pode desmarcar; a Missão pode (anula também a validação)
       if (M === 'PUT' && v.pago_transporte === 0) {
