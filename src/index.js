@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.6';
+const VERSAO = '5.8';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -154,6 +154,10 @@ async function registar(DB, L) {
   await DB.batch([DB.prepare('INSERT INTO actividade (user_id,user_nome,papel,clube_id,clube_nome,accao) VALUES (?,?,?,?,?,?)').bind(u.id, u.nome, u.papel, cid || null, cl?.nome || '', txt.slice(0, 200)),
     DB.prepare("DELETE FROM actividade WHERE em < datetime('now','-60 days')")]);
 }
+
+// Fecho do sistema para clubes e regionais (comunicado de 14/12): quarta 16/12 às 17h30 de Luanda = 16:30 UTC
+const FECHO = '2026-12-16T16:30:00Z';
+const fechado = (env) => Date.now() >= Date.parse((env && env.FECHO) || FECHO);
 
 async function criarConta(DB, b) {
   const email = mail(b.email), t = tel(b.telefone);
@@ -325,7 +329,7 @@ async function api(req, DB, url, env = {}) {
     const [ev, cl, rg] = await Promise.all([DB.prepare('SELECT * FROM evento WHERE id=1').first(),
       DB.prepare('SELECT c.*, r.nome regiao FROM clubes c JOIN regioes r ON r.id=c.regiao_id WHERE c.id=?').bind(u.clube_id).first(),
       DB.prepare('SELECT * FROM regioes WHERE id=?').bind(u.regiao_id).first()]);
-    return json({ user: { id: u.id, nome: u.nome, papel: u.papel, clube_id: u.clube_id, regiao_id: u.regiao_id, trocar_senha: u.trocar_senha, login: u.email || u.telefone, funcao: u.funcao || 'director' }, clube: cl, regiao: rg, evento: ev, hoje: hoje() });
+    return json({ user: { id: u.id, nome: u.nome, papel: u.papel, clube_id: u.clube_id, regiao_id: u.regiao_id, trocar_senha: u.trocar_senha, login: u.email || u.telefone, funcao: u.funcao || 'director' }, clube: cl, regiao: rg, evento: ev, hoje: hoje(), fecho: (env && env.FECHO) || FECHO, fechado: fechado(env) });
   }
   if (p[0] === 'me' && p[1] === 'senha' && M === 'POST') {
     const b = await body();
@@ -470,14 +474,35 @@ ${ctx}`;
   }
 
   // ---- AVISOS aos directores (Missão / Região) ----
+  // ---- ANÚNCIOS EM DESTAQUE (ecrã grande ao abrir a app) ----
+  if (p[0] === 'destaques') {
+    const agora = "datetime('now','+1 hour')";
+    if (M === 'GET' && p[1] === 'ativos') {
+      const r = (await DB.prepare(`SELECT * FROM destaques WHERE ativo=1 AND (inicio IS NULL OR inicio <= ${agora}) AND (fim IS NULL OR fim >= ${agora}) ORDER BY id DESC`).all()).results;
+      return json(r.filter((d) => d.alvo === 'todos' || (d.alvo === 'directores' && u.papel === 'director') || (d.alvo === 'regionais' && u.papel === 'regional') || (d.alvo === 'regiao' && u.regiao_id === d.regiao_id) || missao));
+    }
+    if (!missao) throw new E('Só a Missão', 403);
+    if (M === 'GET') return json((await DB.prepare('SELECT d.*, r.nome regiao FROM destaques d LEFT JOIN regioes r ON r.id=d.regiao_id ORDER BY d.id DESC').all()).results);
+    if (M === 'DELETE') { await DB.prepare('DELETE FROM destaques WHERE id=?').bind(+p[1]).run(); return json({ ok: true }); }
+    if (M === 'POST') {
+      const b = await body(), T = (x, n) => String(x || '').trim().slice(0, n), dtl = (x) => (x ? String(x).replace('T', ' ').slice(0, 16) + ':00' : null);
+      if (p[1] && b.so_ativo !== undefined) { await DB.prepare('UPDATE destaques SET ativo=? WHERE id=?').bind(b.so_ativo ? 1 : 0, +p[1]).run(); return json({ ok: true }); }
+      if (!T(b.titulo, 1)) throw new E('Indique o título');
+      const alvo = ['todos', 'directores', 'regionais', 'regiao'].includes(b.alvo) ? b.alvo : 'todos';
+      const v = [T(b.titulo, 90), T(b.texto, 400), T(b.emoji, 8) || '📢', T(b.cor, 20) || 'laranja', T(b.botao, 40), T(b.rota, 40), b.contagem_ate ? T(b.contagem_ate, 30) : null, dtl(b.inicio), dtl(b.fim), alvo, alvo === 'regiao' ? +b.regiao_id || null : null];
+      if (p[1]) await DB.prepare('UPDATE destaques SET titulo=?,texto=?,emoji=?,cor=?,botao=?,rota=?,contagem_ate=?,inicio=?,fim=?,alvo=?,regiao_id=? WHERE id=?').bind(...v, +p[1]).run();
+      else await DB.prepare('INSERT INTO destaques (titulo,texto,emoji,cor,botao,rota,contagem_ate,inicio,fim,alvo,regiao_id,criado_por) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(...v, u.nome).run();
+      return json({ ok: true });
+    }
+  }
   if (p[0] === 'avisos') {
     if (M === 'GET') {
       if (u.papel === 'director') {
         return json((await DB.prepare(`SELECT a.*, (SELECT lido_em FROM avisos_lidos l WHERE l.aviso_id=a.id AND l.user_id=?) lido_em FROM avisos a
-          WHERE a.alvo='todos' OR (a.alvo='regiao' AND a.regiao_id=?) OR (a.alvo='clube' AND a.clube_id=?) ORDER BY a.id DESC LIMIT 100`).bind(u.id, u.regiao_id, u.clube_id).all()).results);
+          WHERE (a.alvo='todos' OR (a.alvo='regiao' AND a.regiao_id=?) OR (a.alvo='clube' AND a.clube_id=?)) AND (a.publicar_em IS NULL OR a.publicar_em <= datetime('now','+1 hour')) ORDER BY COALESCE(a.publicar_em, a.criado_em) DESC LIMIT 100`).bind(u.id, u.regiao_id, u.clube_id).all()).results);
       }
-      const w = u.papel === 'regional' ? `WHERE a.alvo='todos' OR (a.alvo='regiao' AND a.regiao_id=${+u.regiao_id}) OR (a.alvo='clube' AND a.clube_id IN (SELECT id FROM clubes WHERE regiao_id=${+u.regiao_id}))` : '';
-      const av = (await DB.prepare(`SELECT a.*, r.nome regiao, c.nome clube FROM avisos a LEFT JOIN regioes r ON r.id=a.regiao_id LEFT JOIN clubes c ON c.id=a.clube_id ${w} ORDER BY a.id DESC LIMIT 100`).all()).results;
+      const w = u.papel === 'regional' ? `WHERE (a.alvo='todos' OR (a.alvo='regiao' AND a.regiao_id=${+u.regiao_id}) OR (a.alvo='clube' AND a.clube_id IN (SELECT id FROM clubes WHERE regiao_id=${+u.regiao_id}))) AND (a.publicar_em IS NULL OR a.publicar_em <= datetime('now','+1 hour'))` : '';
+      const av = (await DB.prepare(`SELECT a.*, r.nome regiao, c.nome clube FROM avisos a LEFT JOIN regioes r ON r.id=a.regiao_id LEFT JOIN clubes c ON c.id=a.clube_id ${w} ORDER BY COALESCE(a.publicar_em, a.criado_em) DESC LIMIT 150`).all()).results;
       const dirs = (await DB.prepare("SELECT u.id, u.nome, u.telefone, u.regiao_id, u.clube_id, c.nome clube FROM utilizadores u JOIN clubes c ON c.id=u.clube_id WHERE u.papel='director' AND COALESCE(u.funcao,'director')='director' AND u.ativo=1").all()).results;
       const lidos = (await DB.prepare('SELECT aviso_id, user_id FROM avisos_lidos').all()).results;
       return json(av.map((a) => {
@@ -496,13 +521,29 @@ ${ctx}`;
       if (alvo === 'clube') { const c = await DB.prepare('SELECT * FROM clubes WHERE id=?').bind(+b.clube_id).first(); if (!c) throw new E('Escolha o clube'); cid = c.id; rid = c.regiao_id; }
       if (alvo === 'regiao') { rid = +b.regiao_id; if (!rid) throw new E('Escolha a região'); }
       if (u.papel === 'regional') { if (alvo === 'todos') { alvo = 'regiao'; rid = u.regiao_id; } if (rid !== u.regiao_id) throw new E('Só pode enviar para a sua região', 403); }
-      await DB.prepare('INSERT INTO avisos (autor_id,autor_nome,alvo,regiao_id,clube_id,titulo,texto) VALUES (?,?,?,?,?,?,?)').bind(u.id, u.nome, alvo, rid, cid, titulo, texto).run();
-      return json({ ok: true });
+      // agendar (hora de Luanda) e/ou repetir todos os dias até uma data
+      const q = String(b.quando || '').replace('T', ' ').slice(0, 16), ate = String(b.repetir_ate || '').slice(0, 10);
+      if (q && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(q)) throw new E('Data/hora de publicação inválida');
+      const datas = [];
+      if (ate) {
+        if (!q) throw new E('Para repetir, indique o dia e a hora da primeira publicação');
+        let d = new Date(q.slice(0, 10) + 'T00:00:00Z'); const fim = new Date(ate + 'T00:00:00Z');
+        while (d <= fim && datas.length < 31) { datas.push(d.toISOString().slice(0, 10) + ' ' + q.slice(11) + ':00'); d = new Date(d.getTime() + 864e5); }
+        if (!datas.length) throw new E('A data final tem de ser depois da primeira publicação');
+      } else datas.push(q ? q + ':00' : null);
+      const grupo = datas.length > 1 ? rnd(4) : null;
+      await DB.batch(datas.map((pe) => DB.prepare('INSERT INTO avisos (autor_id,autor_nome,alvo,regiao_id,clube_id,titulo,texto,publicar_em,grupo) VALUES (?,?,?,?,?,?,?,?,?)').bind(u.id, u.nome, alvo, rid, cid, titulo, texto, pe, grupo)));
+      return json({ ok: true, n: datas.length });
     }
     if (M === 'DELETE') {
       const a = await DB.prepare('SELECT * FROM avisos WHERE id=?').bind(+p[1]).first();
       if (!a) throw new E('Aviso não encontrado', 404);
       if (!missao && a.autor_id !== u.id) throw new E('Só pode apagar os seus avisos', 403);
+      if (url.searchParams.get('grupo') && a.grupo) {
+        await DB.batch([DB.prepare("DELETE FROM avisos_lidos WHERE aviso_id IN (SELECT id FROM avisos WHERE grupo=? AND (id=? OR publicar_em > datetime('now','+1 hour')))").bind(a.grupo, a.id),
+          DB.prepare("DELETE FROM avisos WHERE grupo=? AND (id=? OR publicar_em > datetime('now','+1 hour'))").bind(a.grupo, a.id)]);
+        return json({ ok: true });
+      }
       await DB.batch([DB.prepare('DELETE FROM avisos_lidos WHERE aviso_id=?').bind(a.id), DB.prepare('DELETE FROM avisos WHERE id=?').bind(a.id)]);
       return json({ ok: true });
     }
@@ -881,6 +922,7 @@ ${ctx}`;
     if (p[2] === 'remessas') {
       if (M === 'GET') return json((await DB.prepare('SELECT * FROM remessas WHERE clube_id=? ORDER BY id DESC LIMIT 30').bind(c.id).all()).results);
       if (M !== 'POST' || !escrever) throw new E('Sem permissão', 403);
+      if (fechado(env) && !missao) throw new E('O envio de reportes à Missão fechou na quarta-feira, 16/12, às 17h30.', 403);
       const ps = (await DB.prepare('SELECT id FROM participantes WHERE clube_id=? AND pago_transporte=1 AND transp_remessa IS NULL').bind(c.id).all()).results;
       if (!ps.length) throw new E('Não há transporte recolhido por reportar');
       const id = (await DB.prepare('INSERT INTO remessas (clube_id,n,valor,criado_por) VALUES (?,?,?,?)').bind(c.id, ps.length, ps.length * ev.transporte, u.nome).run()).meta.last_row_id;
@@ -915,6 +957,15 @@ ${ctx}`;
         const cur = M === 'PUT' ? await DB.prepare('SELECT pago_inscricao FROM participantes WHERE id=? AND clube_id=?').bind(+p[3], c.id).first() : null;
         if (cur && cur.pago_inscricao !== v.pago_inscricao && Object.keys(v).length === 1) throw new E('A inscrição é confirmada pela Missão: só a Missão pode alterar');
         delete v.pago_inscricao;
+      }
+      // fecho de 16/12 às 17h30: transporte e nomes deixam de poder ser alterados por clubes/regionais
+      if (fechado(env) && !missao && M === 'PUT') {
+        const cur = await DB.prepare('SELECT nome, pago_transporte FROM participantes WHERE id=? AND clube_id=?').bind(+p[3], c.id).first();
+        if (cur) {
+          if (v.pago_transporte !== undefined && v.pago_transporte !== cur.pago_transporte) throw new E('Os pagamentos do transporte fecharam na quarta-feira, 16/12, às 17h30.');
+          if (v.nome !== undefined && v.nome !== cur.nome) throw new E('Os nomes já não podem ser alterados (sistema fechado a 16/12 às 17h30).');
+          if (v.desistiu === 1 && cur.pago_transporte) throw new E('Quem já pagou o transporte não pode ser marcado como desistente depois do fecho.');
+        }
       }
       // desistência: o director marca e fica logo registada (sem reembolso)
       if (v.desistiu === 1) { v.desist_em = hoje(); v.desist_por = u.nome; v.desist_motivo = (v.desist_motivo || 'Outro').slice(0, 120); }

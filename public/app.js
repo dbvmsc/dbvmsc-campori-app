@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.6';
+const VERSAO = '5.8';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -75,6 +75,7 @@ async function iniciar() {
   if (location.hash.startsWith('#/registo')) return vRegisto();
   if (!S.token) return (await api('GET', '/estado').catch(() => ({ configurado: 1 }))).configurado ? vLogin() : vSetup();
   try { S.me = await api('GET', '/me'); S.clubes = await api('GET', '/clubes'); } catch (e) { return; }
+  mostrarDestaques();
   if (S.me.user.papel === 'director') api('GET', '/avisos').then((a) => { S.naoLidos = a.filter((x) => !x.lido_em).length; if (S.naoLidos) renderTudo(); }).catch(() => {});
   const g = +st.get('cs_clube');
   S.clube = papel() === 'director' ? S.me.user.clube_id : S.clubes.some((c) => c.id === g) ? g : null;
@@ -145,7 +146,7 @@ const vistaAtual = () => { const r = rota(); return coord() ? (r === 'painel' ? 
 async function refrescar(rede = true) {
   const main = $('#main'), y = scrollY, a = document.activeElement, id = a && a.id, pos = a && a.selectionStart;
   usarCache = !rede;
-  try { await vistaAtual()(main); } catch (e) { toast(e.message, 1); } finally { usarCache = false; }
+  try { await vistaAtual()(main); barraFecho(); } catch (e) { toast(e.message, 1); } finally { usarCache = false; }
   scrollTo(0, y);
   if (id && a.matches('input,textarea')) { const b = document.getElementById(id); if (b && b !== document.activeElement) { b.focus(); try { b.setSelectionRange(pos, pos); } catch {} } }
 }
@@ -167,7 +168,7 @@ function render() {
   if ($('#sn')) $('#sn').onclick = () => (location.hash = '#/avisos');
   $('#bt').onclick = () => { st.set('cs_tema', escuro ? 'claro' : 'escuro'); tema(); renderTudo(); };
   const main = $('#main');
-  vistaAtual()(main).catch((e) => (main.innerHTML = `<div class="alert">${esc(e.message)}</div>`));
+  vistaAtual()(main).then(barraFecho).catch((e) => (main.innerHTML = `<div class="alert">${esc(e.message)}</div>`));
   scrollTo(0, 0);
 }
 addEventListener('hashchange', render); addEventListener('online', renderTudo); addEventListener('offline', renderTudo);
@@ -214,6 +215,16 @@ const estT = (p) => (!p.pago_transporte ? 0 : p.transp_validado ? 3 : p.transp_r
 const ROT_T = ['por pagar', 'recolhido', 'reportado', 'validado'];
 const tagT = (p, a) => { const e = estT(p); return `<button class="tag ${['no', 'ok', 'w', 'ok'][e]}" ${a}>${['✗', '✓', '⏳', '✓✓'][e]} Transporte${e ? ' · ' + ROT_T[e] : ''}</button>`; };
 // marcar/desmarcar um pagamento ou documento: muda na hora, grava por trás; se falhar volta atrás
+const fechou = () => Date.now() >= Date.parse(S.me?.fecho || '2026-12-16T16:30:00Z');
+// contagem decrescente até ao fecho (para todos)
+function barraFecho() {
+  const f = Date.parse(S.me?.fecho || '2026-12-16T16:30:00Z');
+  const txt = () => { const d = f - Date.now(); if (d <= 0) return '🔒 Transporte, reportes e nomes <b>fechados</b> desde 16/12 às 17h30'; const t = Math.floor(d / 1000), D = Math.floor(t / 86400), H = Math.floor((t % 86400) / 3600), Mi = Math.floor((t % 3600) / 60), Se = t % 60;
+    return `⏳ Transporte, reportes e nomes fecham em <b>${D ? D + 'd ' : ''}${String(H).padStart(2, '0')}h ${String(Mi).padStart(2, '0')}m ${String(Se).padStart(2, '0')}s</b> · 16/12 às 17h30`; };
+  let b = document.getElementById('cdf'); if (!b) { b = document.createElement('div'); b.id = 'cdf'; const m = $('#main'); if (m) m.prepend(b); else return; }
+  b.className = fechou() ? 'cdf on' : 'cdf'; b.innerHTML = txt();
+  clearInterval(window._cdf); window._cdf = setInterval(() => { const x = document.getElementById('cdf'); if (!x) return clearInterval(window._cdf); x.innerHTML = txt(); x.className = fechou() ? 'cdf on' : 'cdf'; }, 1000);
+}
 async function alterna(p, b, pinta) {
   if (!pode()) return;
   const antes = JSON.parse(JSON.stringify(p)); let url = `/c/${S.clube}/participantes/${p.id}`, corpo;
@@ -221,6 +232,7 @@ async function alterna(p, b, pinta) {
     const k = b.dataset.k;
     if (k === 'pago_transporte' && p.transp_remessa != null && !missao()) return toast('Transporte já reportado à Missão: só a Missão pode alterar', 1);
     if (k === 'pago_inscricao' && !missao()) return toast('A inscrição é confirmada pela Missão: só a Missão pode alterar', 1);
+    if (k === 'pago_transporte' && fechou() && !missao()) return toast('Os pagamentos do transporte fecharam a 16/12 às 17h30', 1);
     if (p.desistiu) return toast('Esta pessoa desistiu. Abra o nome para anular a desistência.', 1);
     p[k] = p[k] ? 0 : 1; if (k === 'pago_transporte' && !p[k]) { p.transp_remessa = null; p.transp_validado = 0; }
     corpo = { [k]: p[k] };
@@ -273,7 +285,7 @@ async function mPessoa(p, ks) {
   const its = await api('GET', `/c/${S.clube}/itens`);
   const ck = (n, l, on, v = '') => `<label class="ck"><input type="checkbox" name="${n}" ${v ? `value="${v}"` : ''} ${on ? 'checked' : ''}> ${esc(l)}</label>`;
   modal(`<h3>${p.id ? 'Editar acampante' : 'Novo acampante'}</h3><form id="f">
-   <label>Nome completo</label><input name="nome" value="${esc(p.nome)}" required>
+   <label>Nome completo</label><input name="nome" value="${esc(p.nome)}" required ${fechou() && !missao() ? 'readonly title="Nomes fechados desde 16/12 às 17h30"' : ''}>
    <div class="fl"><div><label>Categoria</label><select name="categoria" ${missao() ? '' : 'disabled'}>${['Desbravador', 'Direção'].map((c) => `<option ${p.categoria === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
    <div><label>Data de nascimento</label><input name="nascimento" type="date" value="${esc(p.nascimento)}"></div></div>
    <label>Telefone ${p.categoria === 'Direção' ? '' : 'do encarregado'}</label><input name="telefone" inputmode="tel" value="${esc(p.telefone)}">
@@ -283,7 +295,7 @@ async function mPessoa(p, ks) {
    <label>Documentos</label><div class="fl">${ck('autorizacao', 'Autorização dos pais', p.autorizacao)}${ck('ficha_medica', 'Ficha médica', p.ficha_medica)}</div>
    <label>Material que já tem</label><div class="fl">${its.map((i) => ck('itens', i.nome, p.itens.includes(i.id), i.id)).join('')}</div>
    <label>Observações (alergias, medicação…)</label><textarea name="obs">${esc(p.obs)}</textarea>
-   <div class="acts">${p.id && pode() ? (p.desistiu ? '<span class="sub">🔒 Desistência definitiva</span>' : '<button type="button" class="btn sec" id="des">🚫 Marcar desistência</button>') : ''}${p.id && missao() ? '<button type="button" class="btn red" id="del">Retirar</button>' : ''}${p.id && papel() === 'director' ? '<button type="button" class="btn sec" id="pr">Pedir para retirar</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
+   <div class="acts">${p.id && pode() ? (p.desistiu ? '<span class="sub">🔒 Desistência definitiva</span>' : fechou() && !missao() && p.pago_transporte ? '<span class="sub">Transporte pago: já não pode desistir</span>' : '<button type="button" class="btn sec" id="des">🚫 Marcar desistência</button>') : ''}${p.id && missao() ? '<button type="button" class="btn red" id="del">Retirar</button>' : ''}${p.id && papel() === 'director' ? '<button type="button" class="btn sec" id="pr">Pedir para retirar</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
     if ($('#del', m)) $('#del', m).onclick = async () => { if (!confirm(`Retirar ${p.nome}? O total de inscritos do clube desce 1.`)) return; try { await api('DELETE', `/c/${S.clube}/participantes/${p.id}`); fechar(); toast('Retirado'); render(); } catch (er) { toast(er.message, 1); } };
     if ($('#pr', m)) $('#pr', m).onclick = () => mPedido({ tipo: 'retirar', participante_id: p.id, nome: p.nome });
     if ($('#des', m)) $('#des', m).onclick = () => mDesistencia(p);
@@ -591,7 +603,7 @@ V.pagamentos = async (el) => {
     <div class="card kpi gold"><small>Reportado, à espera</small><b>${T.rep}</b><i>${kz(T.rep * T.t)}</i></div>
     <div class="card kpi green"><small>Validado pela Missão</small><b>${T.val}</b><i>${kz(T.val * T.t)}</i></div>
     <div class="card kpi red"><small>Por reportar</small><b>${T.rec}</b><i>${kz(T.rec * T.t)}</i></div></div>
-   ${T.rec && dirOuMissao ? `<div class="acts" style="margin-top:8px"><button class="btn gold" id="rp">📤 Reportar à Missão: ${T.rec} pessoa(s) · ${kz(T.rec * T.t)}</button></div>` : ''}
+   ${T.rec && dirOuMissao && (missao() || !fechou()) ? `<div class="acts" style="margin-top:8px"><button class="btn gold" id="rp">📤 Reportar à Missão: ${T.rec} pessoa(s) · ${kz(T.rec * T.t)}</button></div>` : ''}
    ${rs.length ? `<div class="list" style="margin-top:8px">${rs.slice(0, 5).map((x) => `<div class="row" style="cursor:default"><div class="t"><b>${x.n} pessoa(s) · ${kz(x.valor)}</b><small>Reportado a ${dt(x.criado_em.slice(0, 10))}${x.estado === 'validada' ? ` · validadas ${x.n_validados}` : ''}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div><span class="tag ${ER[x.estado][0]}">${ER[x.estado][1]}</span></div>`).join('')}</div>` : ''}
    <p class="sub" style="margin:8px 0 0">Depois de reportar, a Missão pede o comprovativo pelo WhatsApp e valida. Só o que for validado conta como pago na Missão.</p></div>
   <h2>Quem pagou o quê</h2>
@@ -1047,14 +1059,19 @@ V.avisos = async (el) => {
     if (nl.length) { S.naoLidos = 0; const d = $('#sn .dot'); if (d) d.remove(); }
     return;
   }
+  const agoraL = new Date(Date.now() + 3600e3).toISOString().slice(0, 19).replace('T', ' ');
   el.innerHTML = `<h1>Avisos</h1><p class="sub">Informações para os directores. Cada director vê-as no sino 🔔 da app; aqui sabe quem já leu.</p>
-  <div class="list">${av.map((a) => { const pc = pct(a.lidos, a.destinatarios); return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(a.titulo)}</b><small style="color:var(--mut);white-space:nowrap">${dt(a.criado_em.slice(0, 10))}</small></div>
+  ${missao() ? '<div class="acts" style="margin-bottom:12px"><button class="btn gold" id="dsq">🔥 Anúncios em destaque</button></div>' : ''}
+  <div class="list">${av.map((a) => { const pc = pct(a.lidos, a.destinatarios), fut = a.publicar_em && a.publicar_em > agoraL; return `<div class="card" style="${fut ? 'border-style:dashed;opacity:.85' : ''}">${fut ? `<div class="tag w" style="margin-bottom:6px">🕒 Agendado para ${dt(a.publicar_em.slice(0, 10))} às ${a.publicar_em.slice(11, 16)}${a.grupo ? ' · lembrete diário' : ''}</div>` : ''}<div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(a.titulo)}</b><small style="color:var(--mut);white-space:nowrap">${dt(a.criado_em.slice(0, 10))}</small></div>
     <p style="white-space:pre-wrap;margin:6px 0;font-size:14px">${esc(a.texto)}</p><small style="color:var(--mut)">Para: ${esc(paraQuem(a))} · ${esc(a.autor_nome || '')}</small>
     <div style="margin-top:8px"><small>Lido por <b>${a.lidos}</b> de ${a.destinatarios} directores com acesso</small><div class="bar ${pc < 40 ? 'r' : pc < 80 ? 'o' : ''}"><span style="width:${pc}%"></span></div></div>
     <div class="acts" style="margin-top:8px">${a.por_ler.length ? `<button class="btn sm gold" data-pl="${a.id}">Quem não leu (${a.por_ler.length})</button>` : ''}<a class="btn sm green" target="_blank" rel="noopener" href="${wa('', `*${a.titulo}*\n\n${a.texto}\n\n— ${a.autor_nome}`)}">${IC.wa} Grupo</a>${missao() || a.autor_id === S.me.user.id ? `<button class="btn sm sec" data-del="${a.id}">Apagar</button>` : ''}</div></div>`; }).join('') || '<div class="empty">Ainda não enviou avisos. Toque em + para criar.</div>'}</div>`;
   el.querySelectorAll('[data-pl]').forEach((b) => (b.onclick = () => { const a = av.find((x) => x.id === +b.dataset.pl);
     modal(`<h3>Ainda não leram: ${esc(a.titulo)}</h3><p class="sub">Toque em WhatsApp para lembrar o director.</p><div class="list">${a.por_ler.map((d) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(d.nome)}</b><small>${esc(d.clube)}</small></div>${d.telefone ? `<a class="btn sm green" target="_blank" rel="noopener" href="${wa(d.telefone, `Maranata, ${d.nome.split(' ')[0]}! Há um aviso novo na app do Campori: *${a.titulo}*. Abra a app e veja no sino 🔔: ${location.origin}`)}">${IC.wa}</a>` : ''}</div>`).join('')}</div><div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`); }));
-  el.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { if (!confirm('Apagar este aviso?')) return; await api('DELETE', '/avisos/' + b.dataset.del); render(); }));
+  el.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { const a = av.find((x) => x.id === +b.dataset.del);
+    if (a && a.grupo) { if (!confirm('Apagar este lembrete e também os próximos que ainda não saíram?')) return; await api('DELETE', '/avisos/' + a.id + '?grupo=1'); }
+    else { if (!confirm('Apagar este aviso?')) return; await api('DELETE', '/avisos/' + b.dataset.del); } render(); }));
+  if ($('#dsq', el)) $('#dsq', el).onclick = mDestaques;
   fab(mAviso);
 };
 function campoClube(id, valor = '') {
@@ -1068,12 +1085,77 @@ function mAviso() {
    <label>Para</label><select name="alvo">${M ? '<option value="todos">Todos os directores</option><option value="regiao">Uma região</option>' : '<option value="todos">Todos os directores da região</option>'}<option value="clube">Um clube</option></select>
    <div id="pr" hidden><label>Região</label><select name="regiao">${regs.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
    <div id="pc" hidden><label>Clube</label>${campoClube('qcl')}</div>
-   <div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Enviar aviso</button></div></form>`, (m) => {
+   <label>Quando publicar</label><select name="quando_t"><option value="agora">Agora</option><option value="agendar">Agendar para um dia e hora</option></select>
+   <div id="pq" hidden><label>Dia e hora (Luanda)</label><input type="datetime-local" name="quando">
+</div>
+   <div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="ok">Enviar aviso</button></div></form>`, (m) => {
     const f = $('#f', m); f.alvo.onchange = () => { $('#pr', m).hidden = f.alvo.value !== 'regiao'; $('#pc', m).hidden = f.alvo.value !== 'clube'; };
+    const upd = () => { const ag = f.quando_t.value === 'agendar'; $('#pq', m).hidden = !ag; $('#ok', m).textContent = ag ? 'Agendar aviso' : 'Enviar aviso'; };
+    f.quando_t.onchange = upd;
     f.onsubmit = async (e) => { e.preventDefault(); const b = { titulo: f.titulo.value, texto: f.texto.value, alvo: f.alvo.value };
+      if (f.quando_t.value === 'agendar') { if (!f.quando.value) return toast('Escolha o dia e a hora', 1); b.quando = f.quando.value; }
       if (b.alvo === 'regiao') { const r = (await api('GET', '/regioes')).find((x) => x.nome === f.regiao.value); b.regiao_id = r?.id; }
       if (b.alvo === 'clube') { const c = clubeDe($('#qcl', m).value); if (!c) return toast('Escolha um clube da lista', 1); b.clube_id = c.id; }
-      try { await api('POST', '/avisos', b); fechar(); toast('Aviso enviado'); render(); } catch (er) { toast(er.message, 1); } };
+      try { const r = await api('POST', '/avisos', b); fechar(); toast(b.quando ? `${r.n} aviso(s) agendado(s) 🕒` : 'Aviso enviado'); render(); } catch (er) { toast(er.message, 1); } };
+  });
+}
+
+// ===================== ANÚNCIOS EM DESTAQUE (tipo campanha: aparecem sempre que se abre a app) =====================
+const CORES = { laranja: ['#FF8A00', '#E52E71'], vermelho: ['#E53935', '#8E0E00'], azul: ['#1E5BB8', '#0B2A4A'], verde: ['#11998E', '#2E7D32'], roxo: ['#7F00FF', '#3A0CA3'], dourado: ['#F2C14E', '#B8860B'] };
+const ROTAS = [['', 'Sem botão'], ['pagamentos', 'Pagamentos'], ['pessoas', 'Acampantes'], ['secretaria/fichas', 'Fichas'], ['documentos', 'Documentos'], ['painel', 'Painel'], ['avisos', 'Avisos']];
+function htmlDestaque(d) {
+  const [c1, c2] = CORES[d.cor] || CORES.laranja;
+  return `<div class="dq-box" style="background:linear-gradient(135deg,${c1},${c2})"><div class="dq-sh"></div><div class="dq-em">${esc(d.emoji || '📢')}</div>
+   <div class="dq-t">${esc(d.titulo)}</div>${d.texto ? `<div class="dq-x">${esc(d.texto)}</div>` : ''}${d.contagem_ate ? `<div class="dq-cd" data-ate="${esc(d.contagem_ate)}"></div>` : ''}
+   ${d.botao && d.rota ? `<button class="dq-b" data-r="${esc(d.rota)}">${esc(d.botao)} →</button>` : ''}<button class="dq-f">Fechar</button></div>`;
+}
+function tickCD(root) {
+  const go = () => root.querySelectorAll('.dq-cd').forEach((e) => { const t = Math.floor((Date.parse(e.dataset.ate) - Date.now()) / 1000);
+    if (t <= 0) { e.innerHTML = '<span>Terminou</span>'; return; }
+    const u = [[Math.floor(t / 86400), 'dias'], [Math.floor((t % 86400) / 3600), 'horas'], [Math.floor((t % 3600) / 60), 'min'], [t % 60, 'seg']];
+    e.innerHTML = u.map(([v, l]) => `<div><b>${String(v).padStart(2, '0')}</b><small>${l}</small></div>`).join(''); });
+  go(); const i = setInterval(() => (document.body.contains(root) ? go() : clearInterval(i)), 1000);
+}
+async function mostrarDestaques() {
+  let L = []; try { L = await api('GET', '/destaques/ativos'); } catch (e) { return; }
+  if (!L.length) return;
+  let i = 0; const ov = document.createElement('div'); ov.className = 'dq-ov'; document.body.append(ov);
+  const show = () => { ov.innerHTML = htmlDestaque(L[i]) + (L.length > 1 ? `<div class="dq-n">${i + 1} / ${L.length}</div>` : ''); tickCD(ov);
+    const b = ov.querySelector('.dq-b'); if (b) b.onclick = () => { ov.remove(); location.hash = '#/' + b.dataset.r; };
+    ov.querySelector('.dq-f').onclick = () => { i++; if (i < L.length) show(); else ov.remove(); }; };
+  show();
+}
+async function mDestaques() {
+  const L = await api('GET', '/destaques'), regs = await api('GET', '/regioes'), agoraL = new Date(Date.now() + 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+  const est = (d) => (!d.ativo ? '<span class="tag">Pausado</span>' : d.fim && d.fim.slice(0, 16) < agoraL ? '<span class="tag">Terminou</span>' : d.inicio && d.inicio.slice(0, 16) > agoraL ? '<span class="tag w">Agendado</span>' : '<span class="tag ok">🔥 No ar</span>');
+  modal(`<h3>🔥 Anúncios em destaque</h3><p class="sub">Aparecem em grande, por cima da app, <b>sempre que alguém a abre</b>, entre a data de início e a de fim.</p>
+   <div class="list">${L.map((d) => `<div class="row" style="cursor:default"><span style="font-size:26px">${esc(d.emoji)}</span><div class="t"><b>${esc(d.titulo)}</b><small>${d.inicio ? dt(d.inicio.slice(0, 10)) + ' ' + d.inicio.slice(11, 16) : 'já'} → ${d.fim ? dt(d.fim.slice(0, 10)) + ' ' + d.fim.slice(11, 16) : 'sem fim'} · ${esc(d.alvo === 'regiao' ? d.regiao || 'região' : d.alvo)}</small></div>${est(d)}
+    <button class="tag" data-ve="${d.id}">👁</button><button class="tag" data-ed="${d.id}">✏️</button><button class="tag" data-pa="${d.id}">${d.ativo ? '⏸' : '▶'}</button><button class="tag no" data-ap="${d.id}">🗑</button></div>`).join('') || '<p class="sub">Ainda não há anúncios.</p>'}</div>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button><button class="btn gold" id="nv">+ Novo anúncio</button></div>`, (m) => {
+    $('#nv', m).onclick = () => mDestaqueForm(null, regs);
+    m.querySelectorAll('[data-ve]').forEach((b) => (b.onclick = () => { const ov = document.createElement('div'); ov.className = 'dq-ov'; ov.innerHTML = htmlDestaque(L.find((d) => d.id === +b.dataset.ve)); document.body.append(ov); tickCD(ov); ov.querySelectorAll('button').forEach((x) => (x.onclick = () => ov.remove())); }));
+    m.querySelectorAll('[data-ed]').forEach((b) => (b.onclick = () => mDestaqueForm(L.find((d) => d.id === +b.dataset.ed), regs)));
+    m.querySelectorAll('[data-pa]').forEach((b) => (b.onclick = async () => { const d = L.find((x) => x.id === +b.dataset.pa); await api('POST', '/destaques/' + d.id, { so_ativo: !d.ativo }); mDestaques(); }));
+    m.querySelectorAll('[data-ap]').forEach((b) => (b.onclick = async () => { if (!confirm('Apagar este anúncio?')) return; await api('DELETE', '/destaques/' + b.dataset.ap); mDestaques(); }));
+  });
+}
+function mDestaqueForm(d, regs) {
+  d = d || { emoji: '🚌', cor: 'laranja', alvo: 'todos', rota: 'pagamentos', botao: 'Reportar agora', contagem_ate: S.me.fecho || '' };
+  const loc = (x) => (x ? x.slice(0, 16).replace(' ', 'T') : ''), cdl = d.contagem_ate ? new Date(Date.parse(d.contagem_ate) + 3600e3).toISOString().slice(0, 16) : '';
+  modal(`<h3>${d.id ? 'Editar' : 'Novo'} anúncio em destaque</h3><form id="f">
+   <div class="fl"><div style="flex:0 0 90px"><label>Emoji</label><input name="emoji" value="${esc(d.emoji)}" maxlength="8"></div><div><label>Cor</label><select name="cor">${Object.keys(CORES).map((k) => `<option ${k === d.cor ? 'selected' : ''}>${k}</option>`).join('')}</select></div></div>
+   <label>Título (curto e forte)</label><input name="titulo" required maxlength="90" value="${esc(d.titulo || '')}" placeholder="ÚLTIMAS HORAS! Reporte o transporte">
+   <label>Texto</label><textarea name="texto" maxlength="400" placeholder="Os reportes fecham na quarta-feira, 16/12, às 17h30.">${esc(d.texto || '')}</textarea>
+   <label>Contagem decrescente até (hora de Luanda; vazio = sem contagem)</label><input type="datetime-local" name="cd" value="${cdl}">
+   <div class="fl"><div><label>Botão</label><input name="botao" value="${esc(d.botao || '')}" placeholder="Reportar agora"></div><div><label>Leva para</label><select name="rota">${ROTAS.map(([k, n]) => `<option value="${k}" ${k === d.rota ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+   <div class="fl"><div><label>Começa</label><input type="datetime-local" name="inicio" value="${loc(d.inicio)}"></div><div><label>Termina</label><input type="datetime-local" name="fim" value="${loc(d.fim)}"></div></div>
+   <label>Para quem</label><select name="alvo"><option value="todos">Todos</option><option value="directores">Só directores</option><option value="regionais">Só regionais</option><option value="regiao">Uma região</option></select>
+   <div id="rg" hidden><label>Região</label><select name="regiao_id">${regs.map((r) => `<option value="${r.id}" ${r.id === d.regiao_id ? 'selected' : ''}>${esc(r.nome)}</option>`).join('')}</select></div>
+   <div class="acts"><button type="button" class="btn sec" id="pv">👁 Pré-visualizar</button><button class="btn">${d.id ? 'Guardar' : 'Publicar anúncio'}</button></div></form>`, (m) => {
+    const f = $('#f', m); f.alvo.value = d.alvo || 'todos'; const ar = () => ($('#rg', m).hidden = f.alvo.value !== 'regiao'); f.alvo.onchange = ar; ar();
+    const ler = () => ({ titulo: f.titulo.value, texto: f.texto.value, emoji: f.emoji.value, cor: f.cor.value, botao: f.botao.value, rota: f.rota.value, contagem_ate: f.cd.value ? new Date(f.cd.value + ':00+01:00').toISOString() : '', inicio: f.inicio.value, fim: f.fim.value, alvo: f.alvo.value, regiao_id: f.regiao_id.value });
+    $('#pv', m).onclick = () => { const ov = document.createElement('div'); ov.className = 'dq-ov'; ov.innerHTML = htmlDestaque(ler()); document.body.append(ov); tickCD(ov); ov.querySelectorAll('button').forEach((x) => (x.onclick = () => ov.remove())); };
+    f.onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/destaques' + (d.id ? '/' + d.id : ''), ler()); toast('Anúncio guardado 🔥'); mDestaques(); } catch (er) { toast(er.message, 1); } };
   });
 }
 
