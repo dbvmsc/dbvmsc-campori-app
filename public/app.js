@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.8';
+const VERSAO = '5.9';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -234,6 +234,14 @@ async function alterna(p, b, pinta) {
     if (k === 'pago_inscricao' && !missao()) return toast('A inscrição é confirmada pela Missão: só a Missão pode alterar', 1);
     if (k === 'pago_transporte' && fechou() && !missao()) return toast('Os pagamentos do transporte fecharam a 16/12 às 17h30', 1);
     if (p.desistiu) return toast('Esta pessoa desistiu. Abra o nome para anular a desistência.', 1);
+    if (k === 'pago_transporte' && fechou() && missao()) {
+      // depois do fecho, a Missão só pode validar (ou anular) à mão, como excepção
+      const v = p.transp_validado ? 0 : 1;
+      if (!confirm(v ? `Excepção da Missão: validar à mão o transporte de ${p.nome} (${kz(S.me.evento.transporte)})?` : `Anular a validação do transporte de ${p.nome}?`)) return;
+      p.transp_validado = v; if (v) p.pago_transporte = 1; else p.transp_remessa = null;
+      pinta(p); try { await api('PUT', url, { transp_validado: v }); } catch (er) { Object.assign(p, antes); pinta(p); toast(er.message, 1); }
+      return;
+    }
     p[k] = p[k] ? 0 : 1; if (k === 'pago_transporte' && !p[k]) { p.transp_remessa = null; p.transp_validado = 0; }
     corpo = { [k]: p[k] };
   } else {
@@ -634,12 +642,12 @@ V.pagamentos = async (el) => {
 async function mRemessas() {
   const rs = await api('GET', '/remessas'), M = missao(), pend = rs.filter((x) => x.estado === 'pendente'), feitas = rs.filter((x) => x.estado !== 'pendente');
   const ER = { validada: ['ok', 'Validada'], recusada: ['no', 'Recusada'] };
-  modal(`<h3>Transporte reportado pelos clubes</h3><p class="sub">Peça o comprovativo pelo WhatsApp e valide. Desmarque quem não estiver no comprovativo: essas pessoas voltam para o clube como "recolhido".</p>
+  modal(`<h3>Transporte reportado pelos clubes</h3>${fechou() ? `<div class="alert">🔒 <b>Prazo terminado (16/12, 17h30).</b> Os reportes por validar foram recusados automaticamente e voltaram aos clubes. Excepções: a Missão valida à mão, na lista do clube, tocando no transporte da pessoa.</div>` : `<p class="sub">Peça o comprovativo pelo WhatsApp e valide. Desmarque quem não estiver no comprovativo: essas pessoas voltam para o clube como "recolhido".</p>`}
    ${pend.map((x) => `<div class="card" style="margin-top:10px" data-r="${x.id}"><b>${esc(x.clube)}</b><br><small class="sub">${esc(x.regiao)} · reportado a ${dt(x.criado_em.slice(0, 10))} por ${esc(x.criado_por || '')}</small>
      <p style="margin:6px 0"><b>${x.n} pessoa(s) · ${kz(x.valor)}</b></p>
      <details><summary>Ver nomes</summary>${x.pessoas.map((p) => `<label class="ck"><input type="checkbox" value="${p.id}" checked ${M ? '' : 'disabled'}> ${esc(p.nome)} <small>(${p.categoria})</small></label>`).join('')}</details>
      <div class="acts">${x.dir_tel ? `<a class="btn green sm" target="_blank" rel="noopener" href="${wa(x.dir_tel, `Maranata${x.dir_nome ? ', ' + x.dir_nome.split(' ')[0] : ''}! Recebemos na app o reporte do transporte do clube ${x.clube}: ${x.n} pessoa(s), ${kz(x.valor)}. Por favor envie-nos o comprovativo do pagamento.`)}">${IC.wa} Pedir comprovativo</a>` : '<span class="sub">Sem contacto do director</span>'}
-      ${M ? `<button class="btn red sm" data-rec="${x.id}">Recusar</button><button class="btn sm" data-val="${x.id}">Validar</button>` : ''}</div></div>`).join('') || '<div class="alert ok">✅ Nada à espera de validação.</div>'}
+      ${M && !fechou() ? `<button class="btn red sm" data-rec="${x.id}">Recusar</button><button class="btn sm" data-val="${x.id}">Validar</button>` : ''}</div></div>`).join('') || '<div class="alert ok">✅ Nada à espera de validação.</div>'}
    ${feitas.length ? `<h3 style="margin-top:16px">Tratadas nos últimos 30 dias</h3><div class="list">${feitas.map((x) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(x.clube)}</b><small>${x.estado === 'validada' ? `${x.n_validados} de ${x.n} validadas` : `${x.n} pessoa(s)`} · ${dt(x.validado_em.slice(0, 10))} · ${esc(x.validado_por || '')}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div><span class="tag ${ER[x.estado][0]}">${ER[x.estado][1]}</span></div>`).join('')}</div>` : ''}
    <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
     m.querySelectorAll('[data-val]').forEach((b) => (b.onclick = async () => { const c = m.querySelector(`[data-r="${b.dataset.val}"]`), fora = [...c.querySelectorAll('input[type=checkbox]:not(:checked)')].map((x) => +x.value);

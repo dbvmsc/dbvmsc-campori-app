@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.8';
+const VERSAO = '5.9';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -158,6 +158,12 @@ async function registar(DB, L) {
 // Fecho do sistema para clubes e regionais (comunicado de 14/12): quarta 16/12 às 17h30 de Luanda = 16:30 UTC
 const FECHO = '2026-12-16T16:30:00Z';
 const fechado = (env) => Date.now() >= Date.parse((env && env.FECHO) || FECHO);
+// no fecho, os reportes de transporte ainda por validar são recusados e as pessoas voltam ao clube como "recolhido"
+const NOTA_FECHO = 'Recusado automaticamente: o prazo terminou a 16/12 às 17h30.';
+async function fecharPendentes(DB) {
+  await DB.batch([DB.prepare("UPDATE participantes SET transp_remessa=NULL WHERE COALESCE(transp_validado,0)=0 AND transp_remessa IN (SELECT id FROM remessas WHERE estado='pendente')"),
+    DB.prepare("UPDATE remessas SET estado='recusada', nota=?, validado_por='Sistema (fecho)', validado_em=datetime('now') WHERE estado='pendente'").bind(NOTA_FECHO)]);
+}
 
 async function criarConta(DB, b) {
   const email = mail(b.email), t = tel(b.telefone);
@@ -241,6 +247,7 @@ export default {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
+      if (fechado(env) && !globalThis.__fechoFeito) { await fecharPendentes(env.DB); globalThis.__fechoFeito = true; }
       const res = await api(req, env.DB, url, env);
       if (req._log && res.ok) { const t = registar(env.DB, req._log).catch(() => {}); ctx?.waitUntil ? ctx.waitUntil(t) : await t; }
       return res;
@@ -629,6 +636,7 @@ ${ctx}`;
       return json(rs.map((x) => ({ ...x, pessoas: pes[x.id] || [] })));
     }
     if (!missao) throw new E('Só a Missão valida', 403);
+    if (fechado(env)) throw new E('O prazo terminou a 16/12 às 17h30: os reportes já não podem ser validados nem recusados.');
     const x = await DB.prepare("SELECT * FROM remessas WHERE id=? AND estado='pendente'").bind(+p[1]).first();
     if (!x) throw new E('Remessa não encontrada ou já tratada', 404);
     const b = await body(), nota = String(b.nota || '').trim().slice(0, 300), ev = await DB.prepare('SELECT transporte FROM evento WHERE id=1').first();
@@ -952,6 +960,8 @@ ${ctx}`;
       const b = await body(), F = ['nome', 'nascimento', 'telefone', 'encarregado', 'pago_inscricao', 'pago_transporte', 'autorizacao', 'ficha_medica', 'obs', 'desistiu', 'desist_motivo', ...(missao ? ['categoria'] : [])];
       const v = {}; for (const k of F) if (b[k] !== undefined) v[k] = k.startsWith('pago') || k === 'autorizacao' || k === 'ficha_medica' || k === 'desistiu' ? (+b[k] ? 1 : 0) : k === 'nascimento' ? dataISO(b[k]) : k === 'nome' ? limpaNome(b[k]) : String(b[k]).trim().slice(0, 300);
       if (v.categoria && !['Desbravador', 'Direção'].includes(v.categoria)) throw new E('Categoria inválida');
+      // excepção: só a Missão valida (ou anula) o transporte de uma pessoa à mão
+      if (missao && M === 'PUT' && b.transp_validado !== undefined) { v.transp_validado = +b.transp_validado ? 1 : 0; if (v.transp_validado) v.pago_transporte = 1; else v.transp_remessa = null; }
       // a inscrição foi confirmada pela Missão: o director não a altera
       if (v.pago_inscricao !== undefined && !missao) {
         const cur = M === 'PUT' ? await DB.prepare('SELECT pago_inscricao FROM participantes WHERE id=? AND clube_id=?').bind(+p[3], c.id).first() : null;
