@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.9';
+const VERSAO = '5.9.1';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -1301,7 +1301,7 @@ V.clube = async (el) => {
 V.geral = async (el) => {
   const ls = await api('GET', '/visao'), ev = S.me.evento, h = S.me.hoje, M = missao(), f = dias(h, ev.inicio);
   const s = (k, l = ls) => l.reduce((a, c) => a + (c[k] || 0), 0);
-  const n = s('n'), dbv = s('dbv'), dir = s('dir'), npd = s('pedidos'), vao = s('vao'), vdbv = s('vao_dbv'), nd = s('desist');
+  const n = s('n'), dbv = s('dbv'), dir = s('dir'), npd = s('pedidos'), vao = s('vao'), vdbv = s('vao_dbv'), nd = s('desist'), porRep = s('transp_porrep');
   const dm = {}; for (const c of ls) for (const [k, q] of Object.entries(c.desist_m || {})) { const kk = k.split(' — ')[0]; dm[kk] = (dm[kk] || 0) + q; }
   const regs = {}; for (const c of ls) (regs[c.regiao] ||= []).push(c);
   const att = ALERTAS.map(([k, t, fn]) => [k, k === 'nomes' ? `${t} (${oficiais(ls).sem} nomes em falta)` : t, ls.filter(fn).length]).filter((x) => x[2]);
@@ -1316,11 +1316,11 @@ V.geral = async (el) => {
    <div class="card kpi"><small>Inscritos (oficial)</small><b>${oficiais(ls).of.toLocaleString('pt-PT')}</b><i>${n} com nome na app (${dbv} dbv · ${dir} direcção)${oficiais(ls).sem ? ` · <span style="color:var(--red)">${oficiais(ls).sem} sem nome</span>` : ''}</i></div>
    <div class="card kpi"><small>Clubes</small><b>${ls.length}</b><i>${ls.filter((c) => c.dir_id).length} com director na app</i></div>
    <div class="card kpi ${pct(s('recebido'), s('devido')) >= 80 ? 'green' : 'gold'}"><small>Pagamentos</small><b>${pct(s('recebido'), s('devido'))}%</b><i>${kz(s('recebido'))} de ${kz(s('devido'))}</i></div>
-   <div class="card kpi green"><small>Vão ao Campori</small><b>${vao}</b><i>${vdbv} dbv · ${s('vao_dir')} direcção</i></div>
+   <div class="card kpi green"><small>Inscritos confirmados</small><b>${vao}</b><i>${vdbv} dbv · ${s('vao_dir')} direcção · sem as desistências (o transporte conta-se à parte)</i></div>
    <div class="card kpi ${nd ? 'red' : ''}" id="kdz" style="cursor:pointer"><small>Desistências</small><b>${nd}</b><i>${Object.entries(dm).sort((a, b) => b[1] - a[1]).map(([k, q]) => `${esc(k)} ${q}`).join(' · ') || 'nenhuma'}</i></div>
-   <div class="card kpi"><small>Com tudo pago</small><b>${s('pagos')}</b><i>de ${vao} que vão (validado)</i></div>
-   <div class="card kpi green" id="kt" style="cursor:pointer"><small>Transporte validado</small><b>${s('transp_val')}</b><i>${kz(s('transp_val') * ev.transporte)} · ${s('transp_rep')} à espera de validação</i></div>
-   <div class="card kpi"><small>Transporte recolhido nos clubes</small><b>${s('transp_rec')}</b><i>${kz(s('transp_rec') * ev.transporte)}, segundo os directores</i></div>
+   <div class="card kpi"><small>Com tudo pago</small><b>${s('pagos')}</b><i>de ${vao} inscritos (inscrição + transporte validado + contribuições)</i></div>
+   <div class="card kpi green" id="kt" style="cursor:pointer"><small>Transporte validado</small><b>${s('transp_val')}</b><i>${kz(s('transp_val') * ev.transporte)} · + ${s('transp_rep')} reportados, à espera da Missão</i></div>
+   <div class="card kpi"><small>Pago no clube, por reportar</small><b>${porRep}</b><i>${kz(porRep * ev.transporte)} · o director marcou mas ainda não enviou à Missão</i></div>
   </div>
   <div class="card" style="margin-top:12px">${barra('Pagamentos', pct(s('recebido'), s('devido')))}${barra('Autorizações dos pais', pct(vdbv - s('sem_aut'), vdbv))}${barra('Fichas médicas', pct(vao - s('sem_ficha'), vao))}${barra('Fichas individuais completas', pct(s('fichas'), vao))}${barra('Material individual (média)', ls.length ? Math.round(s('pct_material') / ls.length) : 0)}${barra('Checklist dos clubes', pct(s('feitas'), s('total')))}${barra('Clubes com director na app', pct(ls.filter((c) => c.dir_id).length, ls.length))}</div>
   <h2>Pontos de atenção</h2>

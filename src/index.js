@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.9';
+const VERSAO = '5.9.1';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -78,7 +78,7 @@ async function metricas(DB, ids, coord = false) {
       SUM(COALESCE(desistiu,0)=0 AND pago_inscricao AND transp_validado AND ${EXTRA}) pagos_v,
       SUM(pago_inscricao * CASE WHEN categoria='Desbravador' THEN ? ELSE ? END + pago_transporte * ?) recebido,
       SUM(pago_inscricao * CASE WHEN categoria='Desbravador' THEN ? ELSE ? END + COALESCE(transp_validado,0) * ?) recebido_v,
-      SUM(pago_transporte) transp_rec, SUM(transp_remessa IS NOT NULL AND COALESCE(transp_validado,0)=0) transp_rep, SUM(COALESCE(transp_validado,0)) transp_val,
+      SUM(pago_transporte) transp_rec, SUM(transp_remessa IS NOT NULL AND COALESCE(transp_validado,0)=0) transp_rep, SUM(COALESCE(transp_validado,0)) transp_val, SUM(COALESCE(desistiu,0)=0 AND pago_transporte=1 AND transp_remessa IS NULL AND COALESCE(transp_validado,0)=0) transp_porrep,
       SUM(COALESCE(desistiu,0)=0 AND categoria='Desbravador' AND autorizacao=0) sem_aut, SUM(COALESCE(desistiu,0)=0 AND ficha_medica=0) sem_ficha
       FROM participantes p WHERE clube_id IN (${q}) GROUP BY clube_id`).bind(ev.taxa_dbv, ev.taxa_dir, ev.transporte, ev.taxa_dbv, ev.taxa_dir, ev.transporte, ...ids),
     DB.prepare(`SELECT c.id clube_id, COUNT(*) total, SUM(COALESCE(t.feita,0)) feitas,
@@ -94,7 +94,7 @@ async function metricas(DB, ids, coord = false) {
     DB.prepare(`SELECT clube_id, COALESCE(NULLIF(CASE WHEN instr(desist_motivo,' — ')>0 THEN substr(desist_motivo,1,instr(desist_motivo,' — ')-1) ELSE desist_motivo END,''),'Outro') motivo, COUNT(*) k FROM participantes WHERE desistiu=1 AND clube_id IN (${q}) GROUP BY clube_id, motivo`).bind(...ids),
   ]);
   const out = {};
-  for (const id of ids) out[id] = { desist: 0, vao_dbv: 0, vao_dir: 0, desist_m: {}, n: 0, dbv: 0, dir: 0, pagos: 0, pagos_v: 0, recebido: 0, recebido_v: 0, transp_rec: 0, transp_rep: 0, transp_val: 0, rem_pend: 0, sem_aut: 0, sem_ficha: 0, total: 0, feitas: 0, atrasadas: 0, devido_extra: 0, recebido_extra: 0, itens: 0, tem: 0, fichas: 0 };
+  for (const id of ids) out[id] = { desist: 0, vao_dbv: 0, vao_dir: 0, desist_m: {}, n: 0, dbv: 0, dir: 0, pagos: 0, pagos_v: 0, recebido: 0, recebido_v: 0, transp_rec: 0, transp_rep: 0, transp_val: 0, transp_porrep: 0, rem_pend: 0, sem_aut: 0, sem_ficha: 0, total: 0, feitas: 0, atrasadas: 0, devido_extra: 0, recebido_extra: 0, itens: 0, tem: 0, fichas: 0 };
   for (const r of [p, t, e1, e2, i1, i2, fc, rp].flatMap((x) => x.results)) for (const [k, v] of Object.entries(r)) out[r.clube_id][k] = v ?? 0;
   for (const r of dm.results) out[r.clube_id].desist_m[r.motivo] = r.k;
   for (const id of ids) {
