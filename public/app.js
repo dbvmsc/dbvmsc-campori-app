@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.9.1';
+const VERSAO = '5.10';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -24,6 +24,7 @@ const IC = {
   tel: I('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
   ia: I('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7l1 2.5L15.5 10 13 11l-1 2.5L11 11l-2.5-1L11 9.5z"/>'),
   actividade: I('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'),
+  desafio: I('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/>'),
   lupa: I('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
   ok: I('<path d="M20 6 9 17l-5-5"/>'),
   print: I('<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'),
@@ -160,7 +161,7 @@ function render() {
   $('#app').innerHTML = `${navigator.onLine ? '' : '<div class="off">Sem internet</div>'}
   <header class="top"><img class="logo" src="/logo.png" alt=""><div class="tt"><b>Maranata, ${esc(u.nome.split(' ')[0])}</b><small>${esc(S.me.clube?.nome || S.me.regiao?.nome || 'Coordenação da Missão')}</small></div>
    ${papel() === 'missao' ? `<a class="ib act-m" href="#/actividade" title="Actividade">${IC.actividade}</a>` : ''}${coord() ? `<button class="ib" id="lp" title="Procurar">${IC.lupa}</button>` : `<button class="ib" id="sn" title="Avisos">${IC.sino}${S.naoLidos ? `<span class="dot">${S.naoLidos}</span>` : ''}</button>`}<button class="ib ia" id="bia" title="Assistente">${IC.ia}</button><button class="ib" id="bt" title="Tema">${escuro ? IC.sol : IC.lua}</button><button class="sair" id="bs">${IC.sair}<span>Sair</span></button></header>
-  <div class="wrap"><nav class="side">${[...abas()].sort((a, b) => (b[0] === 'painel') - (a[0] === 'painel')).map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}">${IC[k]}${n}</a>`).join('')}${papel() === 'missao' ? `<a href="#/actividade" class="${r === 'actividade' ? 'on' : ''}">${IC.actividade}Actividade</a>` : ''}<a href="#" id="bia2" class="ia">${IC.ia}Assistente IA</a><div class="sep">v${VERSAO}</div></nav><main id="main"><div class="empty">A carregar…</div></main></div>
+  <div class="wrap"><nav class="side">${[...abas()].sort((a, b) => (b[0] === 'painel') - (a[0] === 'painel')).map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}">${IC[k]}${n}</a>`).join('')}${coord() ? `<a href="#/desafio" class="${r === 'desafio' ? 'on' : ''}">${IC.desafio}Desafio</a>` : ''}${papel() === 'missao' ? `<a href="#/actividade" class="${r === 'actividade' ? 'on' : ''}">${IC.actividade}Actividade</a>` : ''}<a href="#" id="bia2" class="ia">${IC.ia}Assistente IA</a><div class="sep">v${VERSAO}</div></nav><main id="main"><div class="empty">A carregar…</div></main></div>
   <nav class="nav">${abas().map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}${k === 'painel' ? ' centro' : ''}">${k === 'painel' ? `<span class="bola">${IC[k]}</span>` : IC[k]}${n}</a>`).join('')}</nav>`;
   $('#bs').onclick = () => sair();
   if ($('#lp')) $('#lp').onclick = mProcurar;
@@ -190,7 +191,7 @@ V.painel = async (el) => {
   if (!S.clube) return (el.innerHTML = '<div class="empty">Ainda não há clubes.</div>');
   const d = await api('GET', `/c/${S.clube}/painel`), m = d.m, ev = d.evento, f = dias(d.hoje, ev.inicio);
   const txt = `*${ev.nome}*\nClube ${d.clube.nome}\n\n👥 ${m.vao} acampantes (${m.vao_dbv} desbravadores, ${m.vao_dir} direcção)${m.desist ? `\n🚫 ${m.desist} desistiram` : ''}\n💰 ${m.pagos} de ${m.vao} com tudo pago (${kz(m.recebido)} de ${kz(m.devido)})\n🎒 Material individual ${m.pct_material}%\n📄 Sem autorização: ${m.sem_aut} · Sem ficha médica: ${m.sem_ficha}\n✅ Checklist ${m.feitas}/${m.total}\n⏳ Faltam ${f} dias`;
-  el.innerHTML = `<div class="print-h"><b>${esc(ev.nome)}</b> — ${esc(d.clube.nome)} — ${dt(d.hoje)}</div>${coord() ? '' : `<h1>${esc(d.clube.nome)}</h1><p class="sub">${esc(d.clube.regiao)}</p>`}${ro()}
+  el.innerHTML = `<div class="print-h"><b>${esc(ev.nome)}</b> — ${esc(d.clube.nome)} — ${dt(d.hoje)}</div>${coord() ? '' : `<a class="alert dsf" href="#/desafio">🏆 <b>Desafio entre Missões</b>: veja que desbravadores do seu clube vão representar a região.</a><h1>${esc(d.clube.nome)}</h1><p class="sub">${esc(d.clube.regiao)}</p>`}${ro()}
   <div class="card hero"><small>${f >= 0 ? 'Dias até à partida' : 'Campori a decorrer'}</small><div class="big">${Math.max(0, f)}</div><small>${esc(ev.local)} · ${dt(ev.inicio)} a ${dt(ev.fim)}</small>
    <div class="marcos">${[['Cobrar aos membros', ev.prazo_cobranca], ['Pagar transporte', ev.prazo_transporte], ['Partida', ev.inicio]].map(([n, x]) => { const k = dias(d.hoje, x); return `<div class="marco ${k < 0 ? 'feito' : k <= 7 ? 'perto' : ''}"><b>${dt(x)}</b>${n}</div>`; }).join('')}</div></div>
   <h2>Alertas</h2>${m.alertas.length ? m.alertas.map((a) => `<div class="alert">⚠️ ${esc(a)}</div>`).join('') : '<div class="alert ok">✅ Tudo em ordem.</div>'}
@@ -689,13 +690,83 @@ function mAssistente() {
 
 // ===================== MAIS (director) =====================
 V.mais = async (el) => {
-  const L = [['pagamentos', 'Pagamentos', 'Quem pagou o quê · transporte'], ['material', 'Material', 'Quem tem o quê'], ['tarefas', 'Checklist', 'Preparação do clube'], ['avisos', 'Avisos', 'Da Missão e da Região'], ['documentos', 'Documentos', 'Regulamento e outros']];
+  const L = [['desafio', 'Desafio entre Missões', 'Provas do Campori · inscrições'], ['pagamentos', 'Pagamentos', 'Quem pagou o quê · transporte'], ['material', 'Material', 'Quem tem o quê'], ['tarefas', 'Checklist', 'Preparação do clube'], ['avisos', 'Avisos', 'Da Missão e da Região'], ['documentos', 'Documentos', 'Regulamento e outros']];
   if (S.me.user.papel === 'missao') L.unshift(['actividade', 'Actividade', 'Quem está a usar a app']);
   el.innerHTML = `<h1>Mais</h1><div class="mais">${L.map(([k, n, d]) => `<a href="#/${k}">${IC[k] || '<span style="font-size:22px;display:block;line-height:24px">🟢</span>'}${n}<br><small style="color:var(--mut);font-weight:400">${d}</small></a>`).join('')}
    <a href="#" id="cs">${IC.sair}Trocar senha<br><small style="color:var(--mut);font-weight:400">${esc(S.me.user.login)}</small></a>
    ${instalada() ? '' : `<a href="#" class="inst" onclick="event.preventDefault();mInstalar()"><span style="font-size:22px;display:block;line-height:24px">📲</span>Instalar a app<br><small style="color:var(--mut);font-weight:400">Ícone no ecrã do telemóvel</small></a>`}</div>`;
   $('#cs').onclick = (e) => { e.preventDefault(); mSenha(false); };
 };
+
+// ===================== DESAFIO ENTRE MISSÕES: cada região indica os seus participantes =====================
+V.desafio = async (el) => {
+  const d = await api('GET', '/desafio'), M = missao(), dir = papel() === 'director';
+  const fim = new Date(d.fim), fimTxt = fim.toLocaleString('pt-PT', { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Luanda' });
+  const meus = dir ? d.provas.flatMap((x) => x.inscritos.filter((i) => i.clube_id === S.me.user.clube_id).map((i) => ({ ...i, provaNome: x.nome }))) : [];
+  const card = (x) => {
+    const n = x.inscritos.length, cheio = n >= x.vagas;
+    return `<div class="card dsc" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap">
+      <div><b style="font-size:16px">${esc(x.nome)}</b><div class="sub" style="margin:2px 0 0">${M ? `Região ${esc(x.regiao)} · ` : ''}${x.lider ? 'Membros da direcção com conhecimentos de saúde' : x.sexo ? (x.sexo === 'M' ? 'Só meninos' : 'Só meninas') : 'Desbravadores'}</div></div>
+      <span class="tag ${cheio ? 'ok' : n ? 'w' : ''}" style="font-size:13px">${n} de ${x.vagas} vagas</span></div>
+      <div class="bar" style="margin:8px 0"><span style="width:${Math.min(100, (100 * n) / x.vagas)}%"></span></div>
+      ${x.titulo ? `<div class="sub" style="margin:4px 0">${x.grupo ? `<b>Grupo:</b> ${esc(x.info.grupo || '—')} · ` : ''}<b>${esc(x.titulo)}:</b> ${esc(x.info.titulo || '—')} ${x.pode ? `<a href="#" data-tit="${x.id}">✏️ editar</a>` : ''}</div>` : ''}
+      ${n ? `<table><tbody>${x.inscritos.map((i, k) => `<tr><td style="width:28px">${k + 1}</td><td><b>${esc(i.nome)}</b><br><small style="color:var(--mut)">${esc(i.clube)}${i.sexo ? ` · ${i.sexo === 'M' ? 'Masc.' : 'Fem.'}` : ''}${idade(i.nascimento) != null ? ` · ${idade(i.nascimento)} anos` : ''}${i.obs ? ` · ${esc(i.obs)}` : ''}</small></td>
+        <td style="text-align:right">${x.pode && (!dir || i.por_id === S.me.user.id) ? `<button class="btn red sm" data-rm="${i.id}" data-nm="${esc(i.nome)}">Tirar</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="sub" style="margin:6px 0">Ainda ninguém indicado.</p>'}
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${x.pode && !cheio ? `<button class="btn sm" data-add="${x.id}">+ Indicar ${x.lider ? 'líder' : 'desbravador'}</button>` : ''}${coord() ? `<button class="btn sec sm" data-pdf="${x.id}">🖨️ Lista (PDF)</button>` : ''}</div></div>`;
+  };
+  const regs = {}; for (const x of d.provas) (regs[x.regiao] ||= []).push(x);
+  const tot = d.provas.reduce((a, x) => a + x.vagas, 0), ins = d.provas.reduce((a, x) => a + x.inscritos.length, 0);
+  el.innerHTML = `<h1>🏆 Desafio entre Missões</h1>
+   <p class="sub">${M ? `Todas as regiões · <b>${ins} de ${tot}</b> vagas preenchidas.` : `Região ${esc(S.me.regiao?.nome || '')}`}</p>
+   <div class="alert ${d.fechou ? '' : 'info'}">${d.fechou
+     ? `⏰ <b>O prazo dos regionais terminou</b> (${esc(fimTxt)}). ${dir ? 'Se a sua região ainda tiver vagas, <b>pode indicar desbravadores do seu clube</b> com transporte confirmado, por ordem de chegada.' : 'Os directores da região podem agora preencher as vagas que sobraram.'}`
+     : `📅 <b>Prazo: ${esc(fimTxt)}.</b> ${dir ? 'Até lá quem indica é o regional. Se sobrarem vagas, os directores poderão preencher depois do prazo.' : 'Só aparecem desbravadores com transporte confirmado pela Missão (em Cabinda, todos os inscritos). Se não preencher as vagas até ao prazo, os directores da região são avisados e podem preenchê-las.'}`}</div>
+   ${dir && meus.length ? `<div class="card" style="margin-bottom:12px"><b>Do seu clube (${meus.length})</b>${meus.map((i) => `<div style="margin-top:4px">✓ ${esc(i.nome)} <small style="color:var(--mut)">· ${esc(i.provaNome)}</small></div>`).join('')}</div>` : ''}
+   ${d.provas.length ? (M ? Object.entries(regs).sort().map(([r, L]) => `<h2 style="margin:18px 0 8px">${esc(r)}</h2>${L.map(card).join('')}`).join('') : d.provas.map(card).join('')) : '<div class="empty">Não há provas para a sua região.</div>'}`;
+  el.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => mIndicar(d.provas.find((x) => x.id === b.dataset.add))));
+  el.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = async () => { if (!confirm(`Tirar ${b.dataset.nm} desta prova?`)) return; try { await api('DELETE', '/desafio/' + b.dataset.rm); toast('Retirado'); refrescar(); } catch (e) { toast(e.message, 1); } }));
+  el.querySelectorAll('[data-tit]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); mDesafioTitulo(d.provas.find((x) => x.id === a.dataset.tit)); }));
+  el.querySelectorAll('[data-pdf]').forEach((b) => (b.onclick = () => pdfDesafio(d.provas.find((x) => x.id === b.dataset.pdf))));
+};
+async function mIndicar(x) {
+  modal('<div class="empty">A carregar…</div>');
+  let ls; try { ls = await api('GET', '/desafio/elegiveis?prova=' + x.id); } catch (e) { fechar(); return toast(e.message, 1); }
+  const nrm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  modal(`<h3>Indicar para: ${esc(x.nome)}</h3><p class="sub">${x.lider ? 'Membros da direcção' : 'Desbravadores'} ${x.regiao === 'Cabinda' ? 'inscritos' : 'com transporte confirmado'}${papel() === 'director' ? ' do seu clube' : ' da região'} · ${ls.length} disponíveis · faltam ${x.vagas - x.inscritos.length} vaga(s)</p>
+    <input id="dq" placeholder="Procurar nome ou clube…" style="margin-bottom:8px">
+    <div id="dl" style="max-height:44vh;overflow:auto;border:1px solid var(--line);border-radius:10px"></div>
+    <div id="dsel" hidden style="margin-top:10px"><p style="margin:4px 0"><b id="dnm"></b></p>
+     ${x.sexo ? '' : x.lider ? '' : '<label>Género</label><select id="dsx"><option value="">— escolha —</option><option value="M">Masculino</option><option value="F">Feminino</option></select>'}
+     ${x.obs ? `<label>${esc(x.obs)}</label><input id="dob" placeholder="Ex.: enfermeira, curso de primeiros socorros">` : ''}</div>
+    <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="dok" disabled>Indicar</button></div>`);
+  let sel = null;
+  const pinta = () => { const q = nrm($('#dq').value); const L = ls.filter((p) => !q || nrm(p.nome + ' ' + p.clube).includes(q)).filter((p) => !x.sexo || !p.sexo || p.sexo === x.sexo);
+    $('#dl').innerHTML = L.length ? L.map((p) => `<label class="dli" style="display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer"><input type="radio" name="dp" value="${p.id}" style="width:auto" ${sel?.id === p.id ? 'checked' : ''}><span><b>${esc(p.nome)}</b><br><small style="color:var(--mut)">${esc(p.clube)}${idade(p.nascimento) != null ? ` · ${idade(p.nascimento)} anos` : ''}${p.sexo ? ` · ${p.sexo === 'M' ? 'Masc.' : 'Fem.'}` : ''}</small></span></label>`).join('') : '<div class="empty">Ninguém disponível.</div>';
+    $('#dl').querySelectorAll('input').forEach((r) => (r.onchange = () => { sel = ls.find((p) => p.id === +r.value); $('#dsel').hidden = false; $('#dnm').textContent = sel.nome; if ($('#dsx')) $('#dsx').value = sel.sexo || ''; $('#dok').disabled = false; })); };
+  $('#dq').oninput = pinta; pinta();
+  $('#dok').onclick = async () => {
+    if (!sel) return; const sexo = x.sexo || ($('#dsx') ? $('#dsx').value : '');
+    if (!x.sexo && !x.lider && !sexo) return toast('Escolha o género', 1);
+    $('#dok').disabled = true;
+    try { await api('POST', '/desafio', { prova: x.id, participante_id: sel.id, sexo, obs: $('#dob') ? $('#dob').value : '' }); fechar(); toast(`${sel.nome} indicado(a) ✓`); refrescar(); }
+    catch (e) { $('#dok').disabled = false; toast(e.message, 1); }
+  };
+}
+function mDesafioTitulo(x) {
+  modal(`<h3>${esc(x.nome)}</h3>${x.grupo ? `<label>Nome do grupo</label><input id="tg" value="${esc(x.info.grupo || '')}">` : ''}<label>${esc(x.titulo)}</label><input id="tt" value="${esc(x.info.titulo || '')}">
+    <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="tok">Guardar</button></div>`);
+  $('#tok').onclick = async () => { try { await api('POST', '/desafio/info', { prova: x.id, titulo: $('#tt').value, grupo: $('#tg') ? $('#tg').value : '' }); fechar(); toast('Guardado'); refrescar(); } catch (e) { toast(e.message, 1); } };
+}
+function pdfDesafio(x) {
+  const linhas = Array.from({ length: x.vagas }, (_, k) => x.inscritos[k]);
+  const pg = `<div class="pg">${docTopo('DESAFIO ENTRE MISSÕES – LISTA DE INSCRIÇÃO')}
+    <div class="l"><b>Região:</b>${vv(x.regiao)}<b>Prova:</b>${vv(x.nome)}</div><div class="l"><b>Vagas:</b>${vv(x.vagas, 's')}<b>Inscritos:</b>${vv(x.inscritos.length, 's')}</div>
+    ${x.grupo ? `<div class="l"><b>Nome do grupo:</b>${vv(x.info.grupo || '')}</div>` : ''}${x.titulo ? `<div class="l"><b>${esc(x.titulo)}:</b>${vv(x.info.titulo || '')}</div>` : ''}
+    <table style="margin-top:8px"><tr><th style="width:6%">Nº</th><th>Nome completo</th>${x.lider ? `<th style="width:26%">${esc(x.obs)}</th>` : '<th style="width:9%">Género</th><th style="width:8%">Idade</th>'}<th style="width:24%">Clube</th></tr>
+    ${linhas.map((i, k) => `<tr><td>${k + 1}</td><td class="f">${esc(i?.nome || '')}</td>${x.lider ? `<td class="f">${esc(i?.obs || '')}</td>` : `<td class="f">${esc(i?.sexo || '')}</td><td class="f">${i && idade(i.nascimento) != null ? idade(i.nascimento) : ''}</td>`}<td class="f">${esc(i?.clube || '')}</td></tr>`).join('')}</table>
+    <div class="rod">Preenchido pela app Campori 2026 · ${new Date().toLocaleDateString('pt-PT')}</div></div>`;
+  janelaDoc('Desafio – ' + x.nome, [pg]);
+}
 
 // ===================== ACTIVIDADE (só Missão): quem está a usar a app e o que faz =====================
 V.actividade = async (el) => {
@@ -1110,7 +1181,7 @@ function mAviso() {
 
 // ===================== ANÚNCIOS EM DESTAQUE (tipo campanha: aparecem sempre que se abre a app) =====================
 const CORES = { laranja: ['#FF8A00', '#E52E71'], vermelho: ['#E53935', '#8E0E00'], azul: ['#1E5BB8', '#0B2A4A'], verde: ['#11998E', '#2E7D32'], roxo: ['#7F00FF', '#3A0CA3'], dourado: ['#F2C14E', '#B8860B'] };
-const ROTAS = [['', 'Sem botão'], ['pagamentos', 'Pagamentos'], ['pessoas', 'Acampantes'], ['secretaria/fichas', 'Fichas'], ['documentos', 'Documentos'], ['painel', 'Painel'], ['avisos', 'Avisos']];
+const ROTAS = [['', 'Sem botão'], ['pagamentos', 'Pagamentos'], ['pessoas', 'Acampantes'], ['secretaria/fichas', 'Fichas'], ['documentos', 'Documentos'], ['painel', 'Painel'], ['avisos', 'Avisos'], ['desafio', 'Desafio entre Missões']];
 function htmlDestaque(d) {
   const [c1, c2] = CORES[d.cor] || CORES.laranja;
   return `<div class="dq-box" style="background:linear-gradient(135deg,${c1},${c2})"><div class="dq-sh"></div><div class="dq-em">${esc(d.emoji || '📢')}</div>
@@ -1308,6 +1379,7 @@ V.geral = async (el) => {
   const top = [...ls].sort((a, b) => b.n - a.n).slice(0, 5);
   el.innerHTML = `<div class="print-h"><b>${esc(ev.nome)}</b> — Painel geral — ${dt(h)}</div>
   ${npd ? `<div class="alert" style="cursor:pointer" id="vp">📨 <b>${npd} pedido(s)</b> de inclusão/retirada à espera de resposta.</div>` : ''}
+  <a class="alert dsf" href="#/desafio">🏆 <b>Desafio entre Missões</b>: ${M ? 'veja as inscrições de todas as regiões' : 'indique os desbravadores da sua região'} até sexta-feira, 18/12, às 23h59.</a>
   ${s('rem_pend') ? `<div class="alert" style="cursor:pointer" id="vr">🚌 <b>${s('rem_pend')} reporte(s) de transporte</b> à espera de validação.</div>` : ''}
   <h1>${M ? 'Missão Sul de Luanda e Cabinda' : 'Região ' + esc(S.me.regiao?.nome || '')}</h1><p class="sub">${esc(ev.nome)}</p>
   <div class="card hero"><small>${f >= 0 ? 'Dias até à partida' : 'Campori a decorrer'}</small><div class="big">${Math.max(0, f)}</div><small>${esc(ev.local)} · ${dt(ev.inicio)} a ${dt(ev.fim)}</small>
