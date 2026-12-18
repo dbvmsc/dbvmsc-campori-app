@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.11';
+const VERSAO = '5.11.2';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -185,6 +185,15 @@ const MISSOES = { msc: 'MSC · Missão Sul de Luanda e Cabinda', norte: 'Missão
 const PROVAS_CONV = [...PROVAS.filter((x) => !x.id.startsWith('orat_')).map((x) => ({ ...x, regiao: null, regiao_id: null })),
   { id: 'oratoria', nome: 'Oratória (pequeno sermão ligado ao tema)', regiao: null, regiao_id: null, vagas: 4, titulo: 'Título do sermão', foto: 1 }];
 const SEM_TRANSPORTE = ['Cabinda']; // Cabinda vai toda: a Missão leva-os, mesmo sem transporte validado
+// vagas do Desafio para o regional / director, calculadas na hora (popup em tempo real)
+async function vagasDesafio(DB, u) {
+  if (u.convidada || !u.regiao_id || !['regional', 'director'].includes(u.papel)) return null;
+  const rg = await DB.prepare('SELECT nome FROM regioes WHERE id=?').bind(u.regiao_id).first(); if (!rg) return null;
+  const n = Object.fromEntries((await DB.prepare("SELECT prova, COUNT(*) n FROM desafio WHERE missao='msc' GROUP BY prova").all()).results.map((x) => [x.prova, x.n]));
+  const L = PROVAS.filter((x) => (x.regiao === rg.nome && !(u.papel === 'director' && x.lider)) || (x.clube && u.papel === 'regional'))
+    .map((x) => ({ nome: x.nome, vagas: x.vagas, n: n[x.id] || 0, clube: x.clube ? 1 : 0 }));
+  return { provas: L, livres: L.reduce((a, x) => a + Math.max(0, x.vagas - x.n), 0) };
+}
 // no prazo, as regiões com vagas por preencher recebem um aviso para os directores
 async function avisarDesafio(DB) {
   if (await DB.prepare("SELECT 1 FROM desafio_info WHERE prova='_aviso'").first()) return;
@@ -197,6 +206,7 @@ async function avisarDesafio(DB) {
     const txt = falta.map((x) => `• ${x.nome}: ${x.vagas - (n[x.id] || 0)} vaga(s)`).join('\n');
     await DB.prepare("INSERT INTO avisos (autor_nome, alvo, regiao_id, titulo, texto) VALUES ('Coordenação MSC','regiao',?,?,?)")
       .bind(r.id, '🏆 Desafio entre Missões: há vagas para o seu clube', `A região não preencheu todas as vagas da sua prova. Os directores podem agora indicar desbravadores do seu clube (com transporte confirmado), por ordem de chegada:\n${txt}\n\nNa app: Mais → Desafio entre Missões.`).run();
+
   }
 }
 const fechado = (env) => Date.now() >= Date.parse((env && env.FECHO) || FECHO);
@@ -290,6 +300,7 @@ export default {
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
       if (fechado(env) && !globalThis.__fechoFeito) { await fecharPendentes(env.DB); globalThis.__fechoFeito = true; }
+      if (desafioFechou(env) && !globalThis.__dsfFeito) { await avisarDesafio(env.DB).catch(() => {}); globalThis.__dsfFeito = true; }
       const res = await api(req, env.DB, url, env);
       if (req._log && res.ok) { const t = registar(env.DB, req._log).catch(() => {}); ctx?.waitUntil ? ctx.waitUntil(t) : await t; }
       return res;
@@ -407,6 +418,7 @@ async function api(req, DB, url, env = {}) {
       return json({ m, missao_nome: MISSOES[m], missoes: missao ? MISSOES : null, fim: (env && env.DESAFIO_FIM) || DESAFIO_FIM, fechou,
         provas: ls.map((x) => ({ ...x, pode: pode(x, m), info: info[infoK(m, x.id)] || {}, inscritos: ins.filter((i) => i.prova === x.id) })) });
     }
+    if (M === 'GET' && p[1] === 'vagas') return json((await vagasDesafio(DB, u)) || { provas: [], livres: 0 });
     if (M === 'GET' && p[1] === 'elegiveis') {
       const x = prova('msc', url.searchParams.get('prova'));
       if (conv || !pode(x, 'msc')) throw new E('Sem permissão para esta prova', 403);
@@ -640,7 +652,15 @@ ${ctx}`;
     const agora = "datetime('now','+1 hour')";
     if (M === 'GET' && p[1] === 'ativos') {
       const r = (await DB.prepare(`SELECT * FROM destaques WHERE ativo=1 AND (inicio IS NULL OR inicio <= ${agora}) AND (fim IS NULL OR fim >= ${agora}) ORDER BY id DESC`).all()).results;
-      return json(r.filter((d) => d.alvo === 'todos' || (d.alvo === 'directores' && u.papel === 'director') || (d.alvo === 'regionais' && u.papel === 'regional') || (d.alvo === 'regiao' && u.regiao_id === d.regiao_id) || missao));
+      const fx = r.filter((d) => d.alvo === 'todos' || (d.alvo === 'directores' && u.papel === 'director') || (d.alvo === 'regionais' && u.papel === 'regional') || (d.alvo === 'regiao' && u.regiao_id === d.regiao_id) || (missao && d.criado_por !== 'Sistema'));
+      const v = await vagasDesafio(DB, u).catch(() => null), fim = (env && env.DESAFIO_FIM) || DESAFIO_FIM, ja = desafioFechou(env);
+      if (v && v.livres > 0 && Date.now() < Date.parse('2026-12-21T22:59:00Z')) {
+        const reg = u.papel === 'regional';
+        if (reg && !ja) fx.unshift({ id: 'dsf', vivo: 1, emoji: '🏆', cor: 'roxo', titulo: 'Desafio entre Missões: indique já!', texto: `A sua região ainda tem ${v.livres} vaga(s) por preencher. Quando o tempo acabar, as vagas que sobrarem passam para os directores.`, contagem_ate: fim, botao: 'Indicar agora', rota: 'desafio', vagas: v.provas });
+        if (!reg && !ja) fx.unshift({ id: 'dsf', vivo: 1, emoji: '🏆', cor: 'azul', titulo: 'Desafio entre Missões: vagas da sua região', texto: 'O regional está a indicar os participantes. Quando o tempo acabar, as vagas que sobrarem abrem para os directores, por ordem de chegada. Acompanhe aqui em tempo real!', contagem_ate: fim, botao: 'Ver o Desafio', rota: 'desafio', vagas: v.provas });
+        if (!reg && ja) fx.unshift({ id: 'dsf', vivo: 1, emoji: '🔥', cor: 'laranja', titulo: 'Vagas abertas no Desafio!', texto: 'Indique já desbravadores do seu clube com transporte pago. É por ordem de chegada!', botao: 'Indicar agora', rota: 'desafio', vagas: v.provas });
+      }
+      return json(fx);;
     }
     if (!missao) throw new E('Só a Missão', 403);
     if (M === 'GET') return json((await DB.prepare('SELECT d.*, r.nome regiao FROM destaques d LEFT JOIN regioes r ON r.id=d.regiao_id ORDER BY d.id DESC').all()).results);

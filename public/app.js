@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.11';
+const VERSAO = '5.11.2';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -1249,9 +1249,11 @@ const ROTAS = [['', 'Sem botão'], ['pagamentos', 'Pagamentos'], ['pessoas', 'Ac
 function htmlDestaque(d) {
   const [c1, c2] = CORES[d.cor] || CORES.laranja;
   return `<div class="dq-box" style="background:linear-gradient(135deg,${c1},${c2})"><div class="dq-sh"></div><div class="dq-em">${esc(d.emoji || '📢')}</div>
-   <div class="dq-t">${esc(d.titulo)}</div>${d.texto ? `<div class="dq-x">${esc(d.texto)}</div>` : ''}${d.contagem_ate ? `<div class="dq-cd" data-ate="${esc(d.contagem_ate)}"></div>` : ''}
+   <div class="dq-t">${esc(d.titulo)}</div>${d.texto ? `<div class="dq-x">${esc(d.texto)}</div>` : ''}${d.vagas ? `<div class="dq-v">${htmlVagas(d.vagas)}</div>` : ''}${d.contagem_ate ? `<div class="dq-cd" data-ate="${esc(d.contagem_ate)}"></div>` : ''}
    ${d.botao && d.rota ? `<button class="dq-b" data-r="${esc(d.rota)}">${esc(d.botao)} →</button>` : ''}<button class="dq-f">Fechar</button></div>`;
 }
+// lista de vagas do Desafio dentro do popup (actualizada enquanto está aberto)
+const htmlVagas = (L) => L.map((x) => { const f = Math.max(0, x.vagas - x.n); return `<div class="dq-vr ${f ? '' : 'ok'}"><span>${esc(x.nome)}${x.clube ? ' <small>(clubes · toda a MSC)</small>' : ''}</span><b>${f ? `${f} livre${f > 1 ? 's' : ''}` : '✓ completa'}</b><i style="width:${Math.min(100, (100 * x.n) / x.vagas)}%"></i></div>`; }).join('');
 function tickCD(root) {
   const go = () => root.querySelectorAll('.dq-cd').forEach((e) => { const t = Math.floor((Date.parse(e.dataset.ate) - Date.now()) / 1000);
     if (t <= 0) { e.innerHTML = '<span>Terminou</span>'; return; }
@@ -1263,7 +1265,9 @@ async function mostrarDestaques() {
   let L = []; try { L = await api('GET', '/destaques/ativos'); } catch (e) { return; }
   if (!L.length) return;
   let i = 0; const ov = document.createElement('div'); ov.className = 'dq-ov'; document.body.append(ov);
-  const show = () => { ov.innerHTML = htmlDestaque(L[i]) + (L.length > 1 ? `<div class="dq-n">${i + 1} / ${L.length}</div>` : ''); tickCD(ov);
+  let vivo = null;
+  const show = () => { clearInterval(vivo); ov.innerHTML = htmlDestaque(L[i]) + (L.length > 1 ? `<div class="dq-n">${i + 1} / ${L.length}</div>` : ''); tickCD(ov);
+    if (L[i].vivo) vivo = setInterval(async () => { if (!document.body.contains(ov)) return clearInterval(vivo); try { const v = await api('GET', '/desafio/vagas'); const el = ov.querySelector('.dq-v'); if (el) el.innerHTML = htmlVagas(v.provas); } catch (e) {} }, 15000);
     const b = ov.querySelector('.dq-b'); if (b) b.onclick = () => { ov.remove(); location.hash = '#/' + b.dataset.r; };
     ov.querySelector('.dq-f').onclick = () => { i++; if (i < L.length) show(); else ov.remove(); }; };
   show();
