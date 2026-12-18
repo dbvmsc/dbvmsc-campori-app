@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.11.2';
+const VERSAO = '5.11.3';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -1248,7 +1248,7 @@ const CORES = { laranja: ['#FF8A00', '#E52E71'], vermelho: ['#E53935', '#8E0E00'
 const ROTAS = [['', 'Sem botão'], ['pagamentos', 'Pagamentos'], ['pessoas', 'Acampantes'], ['secretaria/fichas', 'Fichas'], ['documentos', 'Documentos'], ['painel', 'Painel'], ['avisos', 'Avisos'], ['desafio', 'Desafio entre Missões']];
 function htmlDestaque(d) {
   const [c1, c2] = CORES[d.cor] || CORES.laranja;
-  return `<div class="dq-box" style="background:linear-gradient(135deg,${c1},${c2})"><div class="dq-sh"></div><div class="dq-em">${esc(d.emoji || '📢')}</div>
+  return `<div class="dq-box" style="background:linear-gradient(135deg,${c1},${c2})"><button class="dq-x-top" aria-label="Fechar">✕</button><div class="dq-sh"></div><div class="dq-em">${esc(d.emoji || '📢')}</div>
    <div class="dq-t">${esc(d.titulo)}</div>${d.texto ? `<div class="dq-x">${esc(d.texto)}</div>` : ''}${d.vagas ? `<div class="dq-v">${htmlVagas(d.vagas)}</div>` : ''}${d.contagem_ate ? `<div class="dq-cd" data-ate="${esc(d.contagem_ate)}"></div>` : ''}
    ${d.botao && d.rota ? `<button class="dq-b" data-r="${esc(d.rota)}">${esc(d.botao)} →</button>` : ''}<button class="dq-f">Fechar</button></div>`;
 }
@@ -1269,7 +1269,9 @@ async function mostrarDestaques() {
   const show = () => { clearInterval(vivo); ov.innerHTML = htmlDestaque(L[i]) + (L.length > 1 ? `<div class="dq-n">${i + 1} / ${L.length}</div>` : ''); tickCD(ov);
     if (L[i].vivo) vivo = setInterval(async () => { if (!document.body.contains(ov)) return clearInterval(vivo); try { const v = await api('GET', '/desafio/vagas'); const el = ov.querySelector('.dq-v'); if (el) el.innerHTML = htmlVagas(v.provas); } catch (e) {} }, 15000);
     const b = ov.querySelector('.dq-b'); if (b) b.onclick = () => { ov.remove(); location.hash = '#/' + b.dataset.r; };
-    ov.querySelector('.dq-f').onclick = () => { i++; if (i < L.length) show(); else ov.remove(); }; };
+    const prox = () => { i++; if (i < L.length) show(); else ov.remove(); };
+    ov.querySelector('.dq-f').onclick = prox; ov.querySelector('.dq-x-top').onclick = prox; };
+  ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
   show();
 }
 async function mDestaques() {
