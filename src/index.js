@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.11.3';
+const VERSAO = '5.12';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -744,6 +744,9 @@ ${ctx}`;
         FROM casos k LEFT JOIN clubes c ON c.id=k.clube_id LEFT JOIN regioes r ON r.id=c.regiao_id ${wr ? wr.replace('WHERE', 'WHERE (') + ' OR k.clube_id IS NULL)' : ''}
         ${wr ? 'AND' : 'WHERE'} (k.estado<>'Resolvido' OR k.resolvido_em > datetime('now','-14 days')) ORDER BY k.estado='Resolvido', k.prioridade='Alta' DESC, k.id DESC`).all()).results;
       const abertos = new Set(casos.filter((k) => k.estado !== 'Resolvido').map((k) => k.clube_id + '|' + k.tipo));
+      // sugestões dispensadas pela Missão não voltam a aparecer
+      for (const x of (await DB.prepare('SELECT clube_id, tipo FROM sug_dispensadas').all().catch(() => ({ results: [] }))).results) abertos.add(x.clube_id + '|' + x.tipo);
+      const fx = fechado(env);
       const sug = [];
       const add = (c, tipo, titulo, prioridade) => { if (!abertos.has(c.id + '|' + tipo)) sug.push({ clube_id: c.id, clube: c.nome, regiao: c.regiao, dir_nome: c.dir_nome, dir_tel: c.dir_tel, tipo, titulo, prioridade }); };
       for (const c of cl) {
@@ -755,12 +758,20 @@ ${ctx}`;
         if (!c.dir_id) add(c, 'acesso', 'Director ainda sem acesso à app', 'Normal');
         if (avent[c.id]) add(c, 'aventureiros', `${avent[c.id]} inscrito(s) como Aventureiro: confirmar se podem participar`, 'Normal');
         if (pend[c.id]) add(c, 'pedidos', `${pend[c.id]} pedido(s) de inclusão/retirada por responder`, 'Alta');
-        if (x.rem_pend) add(c, 'pagamentos', `Transporte reportado pelo clube à espera de validação (${x.transp_rep} pessoa(s))`, 'Alta');
-        if (x.alertas.some((a) => a.includes('por pagar'))) add(c, 'pagamentos', `${x.n - x.pagos} acampante(s) com pagamentos em falta após o prazo`, 'Alta');
+        if (!fx && x.rem_pend) add(c, 'pagamentos', `Transporte reportado pelo clube à espera de validação (${x.transp_rep} pessoa(s))`, 'Alta');
+        if (!fx && x.alertas.some((a) => a.includes('por pagar'))) add(c, 'pagamentos', `${x.n - x.pagos} acampante(s) com pagamentos em falta após o prazo`, 'Alta');
       }
       const ordem = { Alta: 0, Normal: 1 };
       sug.sort((a, b) => ordem[a.prioridade] - ordem[b.prioridade] || a.regiao.localeCompare(b.regiao));
-      return json({ casos, sugestoes: sug, oficiais: cl.filter((c) => c.inscritos_oficial != null).length, clubes: cl.length });
+      const tp = missao ? (await DB.prepare('SELECT COUNT(*) n FROM participantes WHERE COALESCE(desistiu,0)=0 AND pago_transporte=1 AND COALESCE(transp_validado,0)=0').first()).n : 0;
+      return json({ transp_pend: tp, casos, sugestoes: sug, oficiais: cl.filter((c) => c.inscritos_oficial != null).length, clubes: cl.length });
+    }
+    if (p[0] === 'casos' && p[1] === 'dispensar') {
+      if (!missao) throw new E('Só a Missão', 403);
+      const L = ((await body()).itens || []).slice(0, 500).filter((x) => x && x.clube_id && x.tipo);
+      if (L.length) await DB.batch(L.map((x) => DB.prepare("INSERT OR IGNORE INTO sug_dispensadas (clube_id, tipo, por) VALUES (?,?,?)").bind(+x.clube_id, String(x.tipo).slice(0, 30), u.nome)));
+      req._log && (req._log.txt = `dispensou ${L.length} sugestão(ões) na Secretaria`);
+      return json({ ok: true, n: L.length });
     }
     if (p[0] === 'casos') {
       if (M === 'GET' && p[1]) {
@@ -792,6 +803,51 @@ ${ctx}`;
       }
       if (M === 'DELETE') { await DB.batch([DB.prepare('DELETE FROM caso_notas WHERE caso_id=?').bind(+p[1]), DB.prepare('DELETE FROM casos WHERE id=?').bind(+p[1])]); return json({ ok: true }); }
     }
+  }
+
+  // ---- CASOS DE TRANSPORTE (só Missão): resolver pendentes e correcções sem SQL ----
+  if (p[0] === 'tcasos') {
+    if (!missao) throw new E('Só a Missão', 403);
+    const pessoa = (id) => DB.prepare('SELECT p.*, c.nome clube, r.nome regiao FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id WHERE p.id=?').bind(id).first();
+    if (M === 'GET' && p[1] === 'pendentes') return json((await DB.prepare(`SELECT p.id, p.nome, p.categoria, c.id clube_id, c.nome clube, r.nome regiao FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id
+      WHERE COALESCE(p.desistiu,0)=0 AND p.pago_transporte=1 AND COALESCE(p.transp_validado,0)=0 ORDER BY r.nome, c.nome, p.nome`).all()).results);
+    if (M === 'GET' && p[1] === 'procurar') {
+      const q = String(url.searchParams.get('q') || '').trim(); if (q.length < 3) return json([]);
+      return json((await DB.prepare(`SELECT p.id, p.nome, p.categoria, p.desistiu, p.pago_transporte, p.transp_validado, c.nome clube, r.nome regiao FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id
+        WHERE p.nome LIKE ? OR c.nome LIKE ? ORDER BY p.nome LIMIT 40`).bind('%' + q + '%', '%' + q + '%').all()).results);
+    }
+    if (M === 'POST' && p[1] === 'acao') { // validar / não pago, em lote
+      const b = await body(), ids = (b.ids || []).map((x) => +x).filter(Boolean).slice(0, 300);
+      if (!ids.length) throw new E('Nada seleccionado');
+      const sql = b.acao === 'validar' ? 'UPDATE participantes SET pago_transporte=1, transp_validado=1 WHERE id=?'
+        : b.acao === 'naopago' ? 'UPDATE participantes SET pago_transporte=0, transp_validado=0, transp_remessa=NULL WHERE id=?' : null;
+      if (!sql) throw new E('Acção inválida');
+      await DB.batch(ids.map((id) => DB.prepare(sql).bind(id)));
+      req._log && (req._log.txt = `${b.acao === 'validar' ? 'validou' : 'marcou como não pago'} o transporte de ${ids.length} pessoa(s)`);
+      return json({ ok: true, n: ids.length });
+    }
+    if (M === 'PUT' && p[1] === 'pessoa' && p[2]) { // correcções de uma pessoa
+      const x = await pessoa(+p[2]); if (!x) throw new E('Pessoa não encontrada', 404);
+      const b = await body(), set = [], v = [], feito = [];
+      if (b.nome !== undefined) { const n = String(b.nome).trim().replace(/\s+/g, ' ').slice(0, 120); if (n.length < 3) throw new E('Nome inválido'); if (n !== x.nome) { set.push('nome=?'); v.push(n); feito.push(`nome ${x.nome} → ${n}`); } }
+      if (b.categoria !== undefined) { if (!['Desbravador', 'Direção'].includes(b.categoria)) throw new E('Categoria inválida'); if (b.categoria !== x.categoria) { set.push('categoria=?'); v.push(b.categoria); feito.push('categoria → ' + b.categoria); } }
+      if (b.desistiu === 0 && x.desistiu) { set.push('desistiu=0'); feito.push('desistência anulada'); }
+      if (b.transp === 'validar') { set.push('pago_transporte=1', 'transp_validado=1'); feito.push('transporte validado'); }
+      if (b.transp === 'naopago') { set.push('pago_transporte=0', 'transp_validado=0', 'transp_remessa=NULL'); feito.push('transporte: não pago'); }
+      if (!set.length) return json({ ok: true, nada: 1 });
+      await DB.prepare(`UPDATE participantes SET ${set.join(', ')} WHERE id=?`).bind(...v, x.id).run();
+      req._log && (req._log.txt = `corrigiu ${x.nome} (${x.clube}): ${feito.join('; ')}`);
+      return json({ ok: true });
+    }
+    if (M === 'PUT' && p[1] === 'clube' && p[2]) {
+      const c = await DB.prepare('SELECT * FROM clubes WHERE id=?').bind(+p[2]).first(); if (!c) throw new E('Clube não encontrado', 404);
+      const n = String((await body()).nome || '').trim().replace(/\s+/g, ' ').slice(0, 100); if (n.length < 3) throw new E('Nome inválido');
+      if (await DB.prepare('SELECT 1 FROM clubes WHERE nome=? AND id<>? AND regiao_id=?').bind(n, c.id, c.regiao_id).first()) throw new E('Já existe um clube com esse nome nesta região');
+      await DB.prepare('UPDATE clubes SET nome=? WHERE id=?').bind(n, c.id).run();
+      req._log && (req._log.txt = `mudou o nome do clube ${c.nome} → ${n}`);
+      return json({ ok: true });
+    }
+    throw new E('Pedido inválido', 404);
   }
 
   // ---- REMESSAS do transporte: lista (Missão/Regional) e validação (Missão) ----

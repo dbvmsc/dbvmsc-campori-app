@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.11.3';
+const VERSAO = '5.12';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -1324,14 +1324,17 @@ V.secretaria = async (el) => {
    <div class="card kpi gold"><small>Por analisar</small><b>${d.sugestoes.length}</b><i>detectados pela app</i></div>
    <div class="card kpi green"><small>Resolvidos</small><b>${d.casos.filter((k) => k.estado === 'Resolvido').length}</b><i>últimos 14 dias</i></div>
    <div class="card kpi"><small>Inscritos oficiais</small><b>${d.oficiais}/${d.clubes}</b><i>clubes com o número oficial</i></div></div>
+  ${M ? `<div class="card" style="margin-top:12px;border:2px solid var(--gold,#D4920F)"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+    <div><b style="font-size:17px">🚌 Casos de transporte</b><div class="sub" style="margin:2px 0 0">${d.transp_pend ? `<b>${d.transp_pend}</b> pessoa(s) pagas no clube à espera de decisão` : 'Nenhum pagamento pendente'}</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="tp1">Pendentes${d.transp_pend ? ` (${d.transp_pend})` : ''}</button><button class="btn sec sm" id="tp2">🔎 Procurar pessoa</button><button class="btn sec sm" id="tp3">✏️ Nome de clube</button></div></div></div>` : ''}
   ${d.oficiais < d.clubes && M ? `<div class="ro" style="margin-top:12px">Para a app detectar listas incompletas e clubes sem lista, carregue os <b>inscritos oficiais</b> de cada clube (botão em baixo).</div>` : ''}
   <div class="tools" style="margin-top:12px"><input type="search" id="sq" placeholder="Procurar clube, assunto ou responsável…" value="${esc(F.q)}">
    ${M ? `<select id="sr"><option value="">Todas as regiões</option>${regs.map((r) => `<option ${F.reg === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}
    <select id="st"><option value="">Todos os assuntos</option>${Object.entries(TIPOS).map(([k, n]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-  <h2>Por analisar <small style="color:var(--mut);font-weight:400">(${sug.length})</small></h2>
+  <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px">Por analisar <small style="color:var(--mut);font-weight:400;margin-right:auto">(${sug.length})</small>${M && sug.length ? `<button class="btn sec sm" id="lsx">🧹 Limpar ${F.tipo || F.reg ? 'os filtrados' : 'todos'}</button>` : ''}</h2>
   <div class="list" id="lsg">${sug.map((x, i) => `<div class="row" style="cursor:default" data-i="${i}" data-txt="${txt(x)}"><div class="t"><b>${esc(x.titulo)}</b><small>${esc(x.clube)} · ${esc(x.regiao)}</small>
     <div><span class="tag b">${TIPOS[x.tipo]}</span>${x.prioridade === 'Alta' ? '<span class="tag no">Alta</span>' : ''}</div></div>
-    <div class="v">${M ? `<button class="btn sm" data-sg="${d.sugestoes.indexOf(x)}">Abrir caso</button>` : ''}${x.dir_tel ? `<br><a class="tag ok" target="_blank" rel="noopener" href="${wa(x.dir_tel, `Maranata, ${x.dir_nome.split(' ')[0]}! Sobre o clube ${x.clube} (Campori): ${x.titulo}.`)}">WhatsApp</a>` : ''}</div></div>`).join('') || '<div class="alert ok">✅ Nada por analisar.</div>'}</div>
+    <div class="v">${M ? `<button class="btn sm" data-sg="${d.sugestoes.indexOf(x)}">Abrir caso</button> <button class="btn sec sm" data-dp="${d.sugestoes.indexOf(x)}" title="Dispensar: não volta a aparecer">✕</button>` : ''}${x.dir_tel ? `<br><a class="tag ok" target="_blank" rel="noopener" href="${wa(x.dir_tel, `Maranata, ${x.dir_nome.split(' ')[0]}! Sobre o clube ${x.clube} (Campori): ${x.titulo}.`)}">WhatsApp</a>` : ''}</div></div>`).join('') || '<div class="alert ok">✅ Nada por analisar.</div>'}</div>
   ${sug.length > 15 ? `<div class="acts"><button class="btn sec" id="vt">${verTodasSug ? 'Mostrar menos' : `Ver todos (${sug.length})`}</button></div>` : ''}
   <h2>Casos</h2><div class="chips">${[['abertos', 'Em aberto'], ['resolvidos', 'Resolvidos'], ['todos', 'Todos']].map(([k, n]) => `<button data-e="${k}" class="${F.estado === k ? 'on' : ''}">${n}</button>`).join('')}</div>
   <div class="list" id="lcs">${cs.map((k) => `<div class="row" data-k="${k.id}" data-txt="${txt(k)}"><div class="t"><b>${esc(k.titulo)}</b><small>${esc(k.clube || 'Geral')}${k.regiao ? ' · ' + esc(k.regiao) : ''}${k.responsavel ? ' · 👤 ' + esc(k.responsavel) : ''} · ${dt(k.atualizado_em.slice(0, 10))}${k.notas ? ' · 📝 ' + k.notas : ''}</small>
@@ -1347,11 +1350,68 @@ V.secretaria = async (el) => {
   el.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { F.estado = b.dataset.e; redesenhar(); }));
   if ($('#vt')) $('#vt').onclick = () => { verTodasSug = !verTodasSug; $('#vt').textContent = verTodasSug ? 'Mostrar menos' : `Ver todos (${sug.length})`; aplica(); };
   el.querySelectorAll('[data-sg]').forEach((b) => (b.onclick = () => mNovoCaso(d.sugestoes[+b.dataset.sg])));
+  const dispensa = async (L) => { try { await api('POST', '/casos/dispensar', { itens: L.map((x) => ({ clube_id: x.clube_id, tipo: x.tipo })) }); toast(`${L.length} dispensado(s)`); render(); } catch (e) { toast(e.message, 1); } };
+  el.querySelectorAll('[data-dp]').forEach((b) => (b.onclick = () => dispensa([d.sugestoes[+b.dataset.dp]])));
+  if ($('#lsx')) $('#lsx').onclick = () => { if (confirm(`Dispensar ${sug.length} assunto(s) de "Por analisar"? Não voltam a aparecer (os casos já abertos não mudam).`)) dispensa(sug); };
+  if ($('#tp1')) { $('#tp1').onclick = mTranspPendentes; $('#tp2').onclick = mProcurarPessoa; $('#tp3').onclick = mNomeClube; }
   el.querySelectorAll('[data-k]').forEach((r) => (r.onclick = () => mCaso(+r.dataset.k)));
   $('#ex').onclick = () => baixar('secretaria_casos.csv', csv(['Assunto', 'Tipo', 'Clube', 'Região', 'Estado', 'Prioridade', 'Responsável', 'Criado', 'Actualizado'], d.casos.map((k) => [k.titulo, TIPOS[k.tipo] || k.tipo, k.clube, k.regiao, k.estado, k.prioridade, k.responsavel, k.criado_em, k.atualizado_em])));
   if ($('#io')) $('#io').onclick = mImportarOficiais;
   if (M) fab(() => mNovoCaso({}));
 };
+// ---- Casos de transporte (Missão): resolver sem SQL ----
+async function mTranspPendentes() {
+  modal('<div class="empty">A carregar…</div>');
+  let L; try { L = await api('GET', '/tcasos/pendentes'); } catch (e) { fechar(); return toast(e.message, 1); }
+  const G = {}; for (const x of L) ((G[x.regiao] ||= {})[x.clube] ||= []).push(x);
+  const acao = async (ids, a, msg) => { try { await api('POST', '/tcasos/acao', { ids, acao: a }); toast(msg); mTranspPendentes(); render(); } catch (e) { toast(e.message, 1); } };
+  modal(`<h3>🚌 Transporte pendente</h3><p class="sub">Pagos no clube e ainda não validados. ✅ Validar = conta como pago · ❌ Não pago = tira a marca de pago.</p>
+   ${L.length ? Object.entries(G).map(([r, C]) => `<h4 style="margin:14px 0 6px">${esc(r)}</h4>${Object.entries(C).map(([c, P]) => `<div class="card" style="padding:10px 12px;margin-bottom:8px">
+     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(c)} <small style="color:var(--mut)">(${P.length})</small></b>
+      <span><button class="btn sm" data-vc="${P.map((x) => x.id).join(',')}" data-n="${esc(c)}">✅ Validar todos</button> <button class="btn red sm" data-nc="${P.map((x) => x.id).join(',')}" data-n="${esc(c)}">❌ Todos não pago</button></span></div>
+     ${P.map((x) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(x.nome)} <small style="color:var(--mut)">· ${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</small></span>
+       <span style="white-space:nowrap"><button class="btn sm" data-v="${x.id}" title="Validar">✅</button> <button class="btn red sm" data-np="${x.id}" title="Não pago">❌</button></span></div>`).join('')}</div>`).join('')}`).join('')
+     : '<div class="empty">🎉 Não há pagamentos pendentes.</div>'}
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
+    m.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => acao([+b.dataset.v], 'validar', 'Validado ✓')));
+    m.querySelectorAll('[data-np]').forEach((b) => (b.onclick = () => acao([+b.dataset.np], 'naopago', 'Marcado como não pago')));
+    m.querySelectorAll('[data-vc]').forEach((b) => (b.onclick = () => { const ids = b.dataset.vc.split(',').map(Number); if (confirm(`Validar o transporte das ${ids.length} pessoa(s) do ${b.dataset.n}?`)) acao(ids, 'validar', `${ids.length} validado(s) ✓`); }));
+    m.querySelectorAll('[data-nc]').forEach((b) => (b.onclick = () => { const ids = b.dataset.nc.split(',').map(Number); if (confirm(`Marcar as ${ids.length} pessoa(s) do ${b.dataset.n} como NÃO pagas?`)) acao(ids, 'naopago', `${ids.length} marcado(s) como não pago`); }));
+  });
+}
+function mProcurarPessoa(q0 = '') {
+  modal(`<h3>🔎 Procurar pessoa</h3><p class="sub">Escreva pelo menos 3 letras do nome ou do clube.</p><input id="pq" value="${esc(q0)}" placeholder="Ex.: Analtina, Eliseu, Teofania…" autocomplete="off"><div id="pr" style="margin-top:8px"></div>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
+    let t; const est = (x) => (x.desistiu ? '<span class="tag no">Desistiu</span>' : x.transp_validado ? '<span class="tag ok">Validado</span>' : x.pago_transporte ? '<span class="tag w">Pago no clube</span>' : '<span class="tag">Não pago</span>');
+    const busca = async () => { const q = $('#pq', m).value.trim(); if (q.length < 3) { $('#pr', m).innerHTML = ''; return; }
+      try { const L = await api('GET', '/tcasos/procurar?q=' + encodeURIComponent(q));
+        $('#pr', m).innerHTML = L.length ? L.map((x, i) => `<div class="row" data-i="${i}"><div class="t"><b>${esc(x.nome)}</b><small>${esc(x.clube)} · ${esc(x.regiao)} · ${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</small></div><div class="v">${est(x)}</div></div>`).join('') : '<div class="empty">Ninguém encontrado.</div>';
+        $('#pr', m).querySelectorAll('[data-i]').forEach((r) => (r.onclick = () => mFichaPessoa(L[+r.dataset.i], q)));
+      } catch (e) { toast(e.message, 1); } };
+    $('#pq', m).oninput = () => { clearTimeout(t); t = setTimeout(busca, 350); }; $('#pq', m).focus(); if (q0) busca();
+  });
+}
+function mFichaPessoa(x, q) {
+  const vai = (b) => api('PUT', '/tcasos/pessoa/' + x.id, b).then(() => { toast('Guardado ✓'); render(); mProcurarPessoa(q); }).catch((e) => toast(e.message, 1));
+  modal(`<h3>${esc(x.nome)}</h3><p class="sub">${esc(x.clube)} · ${esc(x.regiao)}</p>
+   <div class="card" style="padding:10px 12px"><b>Transporte:</b> ${x.desistiu ? 'desistiu' : x.transp_validado ? '✅ validado' : x.pago_transporte ? '🟡 pago no clube, não validado' : '❌ não pago'}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${!x.transp_validado ? '<button class="btn sm" id="fv">✅ Validar transporte</button>' : ''}${x.transp_validado || x.pago_transporte ? '<button class="btn red sm" id="fn">❌ Passar a não pago</button>' : ''}${x.desistiu ? '<button class="btn gold sm" id="fd">↩️ Anular desistência</button>' : ''}</div></div>
+   <label>Nome</label><input id="fnm" value="${esc(x.nome)}"><label>Categoria</label><select id="fct"><option value="Desbravador" ${x.categoria === 'Desbravador' ? 'selected' : ''}>Desbravador</option><option value="Direção" ${x.categoria !== 'Desbravador' ? 'selected' : ''}>Direcção</option></select>
+   <div class="acts"><button class="btn sec" id="fb">← Voltar</button><button class="btn" id="fs">Guardar nome e categoria</button></div>`, (m) => {
+    $('#fb', m).onclick = () => mProcurarPessoa(q);
+    $('#fs', m).onclick = () => vai({ nome: $('#fnm', m).value, categoria: $('#fct', m).value });
+    if ($('#fv', m)) $('#fv', m).onclick = () => vai({ transp: 'validar', desistiu: x.desistiu ? 0 : undefined });
+    if ($('#fn', m)) $('#fn', m).onclick = () => { if (confirm(`Passar ${x.nome} a NÃO pago?`)) vai({ transp: 'naopago' }); };
+    if ($('#fd', m)) $('#fd', m).onclick = () => { if (confirm(`Anular a desistência de ${x.nome}? Volta à lista de quem vai ao Campori.`)) vai({ desistiu: 0 }); };
+  });
+}
+function mNomeClube() {
+  modal(`<h3>✏️ Corrigir o nome de um clube</h3><label>Clube</label>${campoClube('ncl')}<label>Nome correcto</label><input id="nnm" placeholder="Ex.: Tribo de José">
+   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="nok">Guardar</button></div>`, (m) => {
+    $('#nok', m).onclick = async () => { const c = clubeDe($('#ncl', m).value.trim()); if (!c) return toast('Escolha o clube da lista', 1);
+      try { await api('PUT', '/tcasos/clube/' + c.id, { nome: $('#nnm', m).value }); toast('Nome do clube corrigido ✓'); fechar(); location.reload(); } catch (e) { toast(e.message, 1); } };
+  });
+}
 function mNovoCaso(x) {
   const c = S.clubes.find((y) => y.id === x.clube_id);
   modal(`<h3>${x.titulo ? 'Abrir caso' : 'Novo caso'}</h3><form id="f"><label>Clube</label>${campoClube('qcl', c ? c.nome + ' · ' + c.regiao : '')}<p class="sub" style="margin:4px 0 0">Deixe vazio para um assunto geral.</p>
