@@ -809,9 +809,15 @@ ${ctx}`;
   if (p[0] === 'investidura') { // candidatos à investidura em Dupla Liderança (registados pelos regionais, aprovados pela Missão)
     const ehReg = u.papel === 'regional' && !u.convidada;
     if (!missao && !ehReg) throw new E('Só a Missão e os regionais', 403);
-    const PAG = ['inerencia', 'proprio', 'pendente'];
+    const PAG = ['pago', 'nao'], NIV = ['Júnior · Desbravador', 'Júnior · Aventureiro', 'Sénior'];
     const linha = (id) => DB.prepare('SELECT * FROM investidura WHERE id=?').bind(id).first();
     const daMinha = (x) => missao || x.regiao_id === u.regiao_id;
+    const clubeOk = async (id) => { const c = await DB.prepare('SELECT id, nome, regiao_id FROM clubes WHERE id=?').bind(+id).first(); if (!c) throw new E('Escolha o clube'); if (!missao && c.regiao_id !== u.regiao_id) throw new E('Este clube não é da sua região', 403); return c; };
+    if (M === 'GET' && p[1] === 'clube' && p[2]) { // inscritos do clube, com a situação no Campori
+      const c = await clubeOk(p[2]);
+      return json((await DB.prepare(`SELECT p.id, p.nome, p.categoria, COALESCE(p.desistiu,0) desistiu, p.pago_inscricao, p.pago_transporte, p.transp_validado,
+        EXISTS(SELECT 1 FROM investidura i WHERE i.participante_id=p.id) ja FROM participantes p WHERE p.clube_id=? ORDER BY p.nome`).bind(c.id).all()).results);
+    }
     if (M === 'GET' && p[1] === 'procurar') {
       const q = String(url.searchParams.get('q') || '').trim(); if (q.length < 3) return json([]);
       return json((await DB.prepare(`SELECT p.id, p.nome, p.categoria, c.nome clube, r.nome regiao, r.id regiao_id,
@@ -821,17 +827,22 @@ ${ctx}`;
         .bind('%' + q + '%', '%' + q + '%', ...(missao ? [] : [u.regiao_id])).all()).results);
     }
     if (M === 'GET') {
-      const ls = (await DB.prepare(`SELECT i.*, r.nome regiao, COALESCE(c.nome, i.clube_nome) clube, p.categoria
-        FROM investidura i JOIN regioes r ON r.id=i.regiao_id LEFT JOIN participantes p ON p.id=i.participante_id LEFT JOIN clubes c ON c.id=p.clube_id
+      const ls = (await DB.prepare(`SELECT i.*, r.nome regiao, COALESCE(c.nome, c2.nome, i.clube_nome) clube, COALESCE(c.id, c2.id) clube_id, p.categoria,
+        p.pago_inscricao, p.pago_transporte, p.transp_validado, COALESCE(p.desistiu,0) desistiu
+        FROM investidura i JOIN regioes r ON r.id=i.regiao_id LEFT JOIN participantes p ON p.id=i.participante_id LEFT JOIN clubes c ON c.id=p.clube_id LEFT JOIN clubes c2 ON c2.id=i.clube_id
         ${missao ? '' : 'WHERE i.regiao_id=?'} ORDER BY r.nome, i.nome`).bind(...(missao ? [] : [u.regiao_id])).all()).results;
       return json({ lista: ls, regioes: (await DB.prepare('SELECT id, nome FROM regioes ORDER BY nome').all()).results });
     }
     const b = await body();
     const campos = (x) => {
-      const cargo = String(b.cargo ?? x.cargo ?? '').trim().slice(0, 120), pag = b.pagamento ?? x.pagamento ?? 'pendente', obs = String(b.obs ?? x.obs ?? '').trim().slice(0, 300);
-      if (!PAG.includes(pag)) throw new E('Forma de pagamento inválida');
-      if (pag === 'inerencia' && cargo.length < 3) throw new E('Indique o cargo que dá direito à inerência');
-      return { cargo, pag, obs };
+      const cargo = String(b.cargo ?? x.cargo ?? '').trim().slice(0, 120), pag = b.pagamento ?? x.pagamento ?? 'nao', obs = String(b.obs ?? x.obs ?? '').trim().slice(0, 300);
+      const na = b.nivel_atual ?? x.nivel_atual, nd = b.nivel_desejado ?? x.nivel_desejado;
+      if (!PAG.includes(pag)) throw new E('Indique se a taxa foi paga');
+      if (na === 'Júnior' || nd === 'Júnior') throw new E('No nível Júnior, escolha a especialidade: Desbravador ou Aventureiro');
+      if (!NIV.includes(na)) throw new E('Indique o nível de liderança que já tem');
+      if (!NIV.includes(nd)) throw new E('Indique o nível de liderança que deseja');
+      if (nd === na) throw new E('O nível desejado tem de ser diferente do que já tem');
+      return { cargo, pag, obs, na, nd };
     };
     if (M === 'POST' && !p[1]) {
       const f = campos({}); let pid = null, nome, clube = null, rg;
@@ -842,14 +853,13 @@ ${ctx}`;
         if (await DB.prepare('SELECT 1 FROM investidura WHERE participante_id=?').bind(pa.id).first()) throw new E(`${pa.nome} já está na lista de candidatos`);
         pid = pa.id; nome = pa.nome; rg = pa.regiao_id;
       } else {
-        nome = limpaNome(b.nome); clube = String(b.clube || '').trim().slice(0, 120) || null;
+        nome = limpaNome(b.nome); const c = await clubeOk(b.clube_id); clube = c.id;
         if (nome.length < 5) throw new E('Escreva o nome completo');
-        rg = missao ? +b.regiao_id : u.regiao_id;
-        if (!(await DB.prepare('SELECT 1 FROM regioes WHERE id=?').bind(rg).first())) throw new E('Escolha a região');
+        rg = c.regiao_id;
         if (await DB.prepare('SELECT 1 FROM investidura WHERE regiao_id=? AND lower(nome)=lower(?)').bind(rg, nome).first()) throw new E(`${nome} já está na lista desta região`);
       }
-      await DB.prepare(`INSERT INTO investidura (regiao_id, participante_id, nome, clube_nome, cargo, pagamento, obs, estado, por_id, por_nome) VALUES (?,?,?,?,?,?,?,'indicado',?,?)`)
-        .bind(rg, pid, nome, clube, f.cargo, f.pag, f.obs, u.id, u.nome).run();
+      await DB.prepare(`INSERT INTO investidura (regiao_id, participante_id, nome, clube_id, cargo, pagamento, obs, nivel_atual, nivel_desejado, estado, por_id, por_nome) VALUES (?,?,?,?,?,?,?,?,?,'indicado',?,?)`)
+        .bind(rg, pid, nome, clube, f.cargo, f.pag, f.obs, f.na, f.nd, u.id, u.nome).run();
       req._log && (req._log.txt = `registou ${nome} como candidato(a) à investidura (Dupla Liderança)`);
       return json({ ok: true });
     }
@@ -866,8 +876,9 @@ ${ctx}`;
     if (M === 'PUT') {
       const f = campos(x), nome = x.participante_id ? x.nome : (b.nome !== undefined ? limpaNome(b.nome) : x.nome);
       if (nome.length < 5) throw new E('Escreva o nome completo');
-      await DB.prepare("UPDATE investidura SET nome=?, clube_nome=?, cargo=?, pagamento=?, obs=?, estado=CASE WHEN estado='recusado' THEN 'indicado' ELSE estado END WHERE id=?")
-        .bind(nome, x.participante_id ? null : (b.clube !== undefined ? String(b.clube).trim().slice(0, 120) || null : x.clube_nome), f.cargo, f.pag, f.obs, x.id).run();
+      const cl = !x.participante_id && b.clube_id ? await clubeOk(b.clube_id) : null;
+      await DB.prepare("UPDATE investidura SET nome=?, clube_id=?, regiao_id=?, cargo=?, pagamento=?, obs=?, nivel_atual=?, nivel_desejado=?, estado=CASE WHEN estado='recusado' THEN 'indicado' ELSE estado END WHERE id=?")
+        .bind(nome, cl ? cl.id : x.clube_id, cl ? cl.regiao_id : x.regiao_id, f.cargo, f.pag, f.obs, f.na, f.nd, x.id).run();
       return json({ ok: true });
     }
     if (M === 'DELETE') {

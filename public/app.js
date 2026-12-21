@@ -835,7 +835,8 @@ async function pdfDesafio(x, mn) {
 
 // ===================== ACTIVIDADE (só Missão): quem está a usar a app e o que faz =====================
 // ===== Investidura · Dupla Liderança (candidatos registados pelos regionais, aprovados pela Missão)
-const INV_PAG = { inerencia: ['Inerência de cargo', 'b'], proprio: ['Paga pelo candidato', 'ok'], pendente: ['Por pagar', 'w'] };
+const INV_PAG = { pago: ['Taxa paga', 'ok'], nao: ['Taxa não paga', 'no'] };
+const INV_NIV = ['Júnior · Desbravador', 'Júnior · Aventureiro', 'Sénior'];
 const INV_EST = { indicado: ['Por aprovar', 'w'], aprovado: ['Aprovado', 'ok'], recusado: ['Recusado', 'no'] };
 let invF = { estado: '', reg: '', q: '' };
 V.investidura = async (el) => {
@@ -845,15 +846,15 @@ V.investidura = async (el) => {
   const grp = {}; for (const x of L) (grp[x.regiao] ||= []).push(x);
   const regs = [...new Set(d.lista.map((x) => x.regiao))].sort();
   const linha = (x) => `<div class="row" style="cursor:default" data-txt="${esc(norm(x.nome + ' ' + (x.clube || '') + ' ' + (x.cargo || '')))}"><div class="t"><b>${esc(x.nome)}</b>
-    <small>${esc(x.clube || 'Sem clube indicado')}${x.cargo ? ' · ' + esc(x.cargo) : ''}${x.obs ? ' · 📝 ' + esc(x.obs) : ''}</small>
-    <div><span class="tag ${INV_EST[x.estado][1]}">${INV_EST[x.estado][0]}</span><span class="tag ${INV_PAG[x.pagamento][1]}">${INV_PAG[x.pagamento][0]}</span>${x.nota ? `<small style="display:block;color:var(--mut)">Missão: ${esc(x.nota)}</small>` : ''}</div></div>
+    <small>${esc(x.clube || 'Sem clube indicado')}${x.cargo ? ' · ' + esc(x.cargo) : ''}<br>🎖️ Tem: ${esc(x.nivel_atual || '—')} → Deseja: ${esc(x.nivel_desejado || '—')}${x.obs ? ' · 📝 ' + esc(x.obs) : ''}</small>
+    <div><span class="tag ${INV_EST[x.estado][1]}">${INV_EST[x.estado][0]}</span><span class="tag ${(INV_PAG[x.pagamento] || INV_PAG.nao)[1]}">${(INV_PAG[x.pagamento] || INV_PAG.nao)[0].replace('Taxa', 'Investidura')}</span>${invSit(x)}${x.nota ? `<small style="display:block;color:var(--mut)">Missão: ${esc(x.nota)}</small>` : ''}</div></div>
     <div class="v" style="white-space:nowrap">${M && x.estado !== 'aprovado' ? `<button class="btn sm" data-ap="${x.id}">Aprovar</button> ` : ''}${M && x.estado === 'indicado' ? `<button class="btn red sm" data-rc="${x.id}">Recusar</button> ` : ''}${M || x.estado !== 'aprovado' ? `<button class="btn sec sm" data-ed="${x.id}">✏️</button>` : ''}</div></div>`;
   el.innerHTML = `<div class="print-h"><b>Candidatos à investidura · Dupla Liderança</b> — ${dt(S.me.hoje)}</div><h1>🎖️ Investidura · Dupla Liderança</h1>
   <p class="sub">${M ? 'Candidatos registados pelos regionais. A Missão aprova.' : 'Registe os candidatos da sua região. A Missão aprova.'}</p>
   <div class="grid"><div class="card kpi"><small>Candidatos</small><b>${d.lista.length}</b><i>${M ? regs.length + ' região(ões)' : 'na sua região'}</i></div>
    <div class="card kpi gold"><small>Por aprovar</small><b>${n('estado', 'indicado')}</b><i>à espera da Missão</i></div>
    <div class="card kpi green"><small>Aprovados</small><b>${n('estado', 'aprovado')}</b><i>${n('estado', 'recusado')} recusado(s)</i></div>
-   <div class="card kpi"><small>Taxa de investidura</small><b>${n('pagamento', 'inerencia')}</b><i>por inerência · ${n('pagamento', 'proprio')} pagas · ${n('pagamento', 'pendente')} por pagar</i></div></div>
+   <div class="card kpi"><small>Taxa de investidura paga</small><b>${n('pagamento', 'pago')}</b><i>${n('pagamento', 'nao')} por pagar</i></div></div>
   <div class="tools noprint" style="margin-top:12px"><input type="search" id="iq" placeholder="Procurar nome, clube ou cargo…" value="${esc(F.q)}">
    ${M ? `<select id="ir"><option value="">Todas as regiões</option>${regs.map((r) => `<option ${F.reg === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}</div>
   <div class="chips noprint">${[['', 'Todos'], ['indicado', 'Por aprovar'], ['aprovado', 'Aprovados'], ['recusado', 'Recusados']].map(([k, t]) => `<button data-e="${k}" class="${F.estado === k ? 'on' : ''}">${t}</button>`).join('')}</div>
@@ -871,47 +872,74 @@ V.investidura = async (el) => {
   el.querySelectorAll('[data-rc]').forEach((b) => (b.onclick = () => { const x = byId(b.dataset.rc);
     modal(`<h3>Recusar ${esc(x.nome)}?</h3><label>Motivo (o regional vai ver)</label><input id="nt" placeholder="Ex.: não cumpre os requisitos"><div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn red" id="ok">Recusar</button></div>`, (m) => {
       $('#ok', m).onclick = () => api('PUT', `/investidura/${x.id}/decidir`, { estado: 'recusado', nota: $('#nt', m).value }).then(() => { fechar(); toast('Recusado'); render(); }).catch((e) => toast(e.message, 1)); }); }));
-  $('#iex').onclick = () => baixar('candidatos_investidura_dupla_lideranca.csv', csv(['Nº', 'Região', 'Clube', 'Nome', 'Cargo', 'Taxa de investidura', 'Estado', 'Observações', 'Nota da Missão', 'Registado por'],
-    d.lista.map((x, i) => [i + 1, x.regiao, x.clube || '', x.nome, x.cargo || '', INV_PAG[x.pagamento][0], INV_EST[x.estado][0], x.obs || '', x.nota || '', x.por_nome || ''])));
+  $('#iex').onclick = () => baixar('candidatos_investidura_dupla_lideranca.csv', csv(['Nº', 'Região', 'Clube', 'Nome', 'Cargo', 'Nível que tem', 'Nível que deseja', 'Taxa de investidura', 'Inscrição no Campori', 'Transporte', 'Estado', 'Observações', 'Nota da Missão', 'Registado por'],
+    d.lista.map((x, i) => [i + 1, x.regiao, x.clube || '', x.nome, x.cargo || '', x.nivel_atual || '', x.nivel_desejado || '', INV_PAG[x.pagamento]?.[1] === 'ok' ? 'Paga' : 'Não paga', !x.participante_id ? 'Não inscrito' : x.desistiu ? 'Desistiu' : x.pago_inscricao ? 'Paga' : 'Não paga', !x.participante_id ? '' : x.transp_validado ? 'Validado' : x.pago_transporte ? 'Pago no clube' : 'Não pago', INV_EST[x.estado][0], x.obs || '', x.nota || '', x.por_nome || ''])));
 };
-const invCampos = (x = {}) => `<label>Cargo / função</label><input name="cargo" value="${esc(x.cargo || '')}" placeholder="Ex.: Secretária Regional">
-  <label>Taxa de investidura</label><select name="pagamento">${Object.entries(INV_PAG).map(([k, [t]]) => `<option value="${k}" ${k === (x.pagamento || 'pendente') ? 'selected' : ''}>${t}</option>`).join('')}</select>
-  <p class="sub" style="margin:4px 0 0">«Inerência de cargo»: a taxa é coberta por causa do cargo. Nesse caso o cargo é obrigatório.</p>
+const invNivel = (k, t, v) => { const jr = (v || '').startsWith('Júnior'), esp = jr ? v.split(' · ')[1] : '';
+  return `<label>${t}</label><div class="seg" data-nv="${k}">${['Júnior', 'Sénior'].map((n) => `<button type="button" data-n="${n}" class="${(v || '').startsWith(n) ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <div data-esp="${k}" ${jr ? '' : 'hidden'} style="margin-top:6px"><small class="sub">Especialidade</small><div class="seg">${['Desbravador', 'Aventureiro'].map((n) => `<button type="button" data-e2="${n}" class="${esp === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>`; };
+const invCampos = (x = {}) => `${invNivel('na', 'Que nível de liderança já tem?', x.nivel_atual)}${invNivel('nd', 'Que nível deseja?', x.nivel_desejado)}
+  <label>Taxa de investidura</label><div class="seg" id="tx">${Object.entries({ pago: 'Pago', nao: 'Não pago' }).map(([k, t]) => `<button type="button" data-tx="${k}" class="${k === (x.pagamento === 'pago' ? 'pago' : 'nao') ? 'on' : ''}">${t}</button>`).join('')}</div>
+  <label>Cargo / função na região (opcional)</label><input name="cargo" value="${esc(x.cargo || '')}" placeholder="Ex.: Secretária Regional">
   <label>Observações</label><input name="obs" value="${esc(x.obs || '')}" placeholder="Opcional">`;
-const invLer = (f) => ({ cargo: f.cargo.value, pagamento: f.pagamento.value, obs: f.obs.value });
+const invTx = (m) => {
+  const grupo = (bs, cb) => bs.forEach((b) => (b.onclick = () => { bs.forEach((c) => c.classList.toggle('on', c === b)); cb && cb(b); }));
+  grupo([...m.querySelectorAll('[data-tx]')]);
+  for (const k of ['na', 'nd']) { grupo([...m.querySelectorAll(`[data-nv="${k}"] button`)], (b) => (m.querySelector(`[data-esp="${k}"]`).hidden = b.dataset.n !== 'Júnior')); grupo([...m.querySelectorAll(`[data-esp="${k}"] button`)]); }
+};
+const invNv = (f, k) => { const n = f.querySelector(`[data-nv="${k}"] .on`)?.dataset.n; if (n !== 'Júnior') return n || ''; const e = f.querySelector(`[data-esp="${k}"] .on`)?.dataset.e2; return e ? 'Júnior · ' + e : 'Júnior'; };
+const invLer = (f) => ({ cargo: f.cargo.value, pagamento: f.querySelector('[data-tx].on')?.dataset.tx || 'nao', obs: f.obs.value, nivel_atual: invNv(f, 'na'), nivel_desejado: invNv(f, 'nd') });
+const invSit = (x) => x.participante_id
+  ? (x.desistiu ? '<span class="tag no">Campori: desistiu</span>' : `<span class="tag ${x.pago_inscricao ? 'ok' : 'no'}">Campori: inscrição ${x.pago_inscricao ? 'paga' : 'não paga'}</span><span class="tag ${x.transp_validado ? 'ok' : x.pago_transporte ? 'w' : 'no'}">Transporte ${x.transp_validado ? 'validado' : x.pago_transporte ? 'pago no clube' : 'não pago'}</span>`)
+  : '<span class="tag">Não inscrito no Campori</span>';
+const invClubes = (rg) => S.clubes.filter((c) => !rg || c.regiao === rg);
 function mInvRegistar(d) {
-  const M = missao();
-  modal(`<h3>🎖️ Registar candidato</h3><p class="sub">Procure entre os inscritos${M ? '' : ' da sua região'} (pelo menos 3 letras).</p>
-   <input id="pq" placeholder="Nome ou clube…" autocomplete="off"><div id="pr" style="margin-top:8px"></div>
-   <p class="sub" style="margin-top:10px"><a href="#" id="livre">A pessoa não está na lista? Escrever o nome</a></p>
+  const M = missao(), regs = [...new Set(S.clubes.map((c) => c.regiao))].sort(), minha = M ? '' : (S.me.regiao?.nome || regs[0] || '');
+  modal(`<h3>🎖️ Registar candidato</h3>
+   <label>Região</label>${M ? `<select id="ireg"><option value="">Escolha a região…</option>${regs.map((r) => `<option>${esc(r)}</option>`).join('')}</select>` : `<input value="${esc(minha)}" disabled>`}
+   <label>Clube</label><select id="iclu" ${M ? 'disabled' : ''}><option value="">Escolha o clube…</option>${M ? '' : invClubes(minha).map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select>
+   <div id="ipes" hidden><label>Nome do candidato</label><input id="pq" placeholder="Escreva o nome (a app procura nos inscritos do clube)" autocomplete="off">
+   <div id="pr" style="margin-top:8px;max-height:46vh;overflow:auto"></div><div id="plv" style="margin-top:8px"></div></div>
    <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
-    let t; const busca = async () => { const q = $('#pq', m).value.trim(); if (q.length < 3) { $('#pr', m).innerHTML = ''; return; }
-      try { const L = await api('GET', '/investidura/procurar?q=' + encodeURIComponent(q));
-        $('#pr', m).innerHTML = L.length ? L.map((x, i) => `<div class="row" data-i="${i}"><div class="t"><b>${esc(x.nome)}</b><small>${esc(x.clube)} · ${esc(x.regiao)} · ${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</small></div><div class="v">${x.ja ? '<span class="tag ok">Já registado</span>' : '<span class="tag b">Escolher</span>'}</div></div>`).join('') : '<div class="empty">Ninguém encontrado.</div>';
-        $('#pr', m).querySelectorAll('[data-i]').forEach((r) => (r.onclick = () => { const x = L[+r.dataset.i]; if (!x.ja) mInvForm(d, x); }));
-      } catch (e) { toast(e.message, 1); } };
-    $('#pq', m).oninput = () => { clearTimeout(t); t = setTimeout(busca, 350); }; $('#pq', m).focus();
-    $('#livre', m).onclick = (e) => { e.preventDefault(); mInvForm(d, null); };
+    let L = [], clube = null;
+    const toks = (s) => norm(s).split(/\s+/).filter((t) => t.length >= 3);
+    const mostra = () => {
+      const q = $('#pq', m).value.trim(), tk = toks(q);
+      const R = tk.length ? L.filter((x) => norm(x.nome).split(/\s+/).some((w) => tk.some((t) => w.startsWith(t)))) : L;
+      $('#pr', m).innerHTML = R.length ? `<small class="sub">${tk.length ? 'Inscritos do clube com nome parecido. É algum destes?' : `Inscritos no clube (${L.length})`}</small>` + R.map((x) => `<div class="row" data-i="${L.indexOf(x)}"><div class="t"><b>${esc(x.nome)}</b><small>${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</small><div>${invSit({ ...x, participante_id: x.id })}</div></div><div class="v">${x.ja ? '<span class="tag ok">Já registado</span>' : '<span class="tag b">Escolher</span>'}</div></div>`).join('')
+        : `<div class="alert">Ninguém com este nome está inscrito no Campori por este clube.</div>`;
+      $('#plv', m).innerHTML = q.length >= 5 ? `<button class="btn sec" id="lv" style="width:100%">Não é nenhum destes: registar «${esc(q)}»</button>` : '';
+      $('#pr', m).querySelectorAll('[data-i]').forEach((r) => (r.onclick = () => { const x = L[+r.dataset.i]; if (x.ja) return toast('Já está na lista de candidatos', 1); mInvForm(d, { ...x, clube: clube.nome, regiao: clube.regiao }); }));
+      if ($('#lv', m)) $('#lv', m).onclick = () => mInvForm(d, null, { nome: q, clube_id: clube.id, clube: clube.nome, regiao: clube.regiao });
+    };
+    const escolheClube = async () => {
+      clube = S.clubes.find((c) => c.id === +$('#iclu', m).value) || null; $('#ipes', m).hidden = !clube; if (!clube) return;
+      $('#pr', m).innerHTML = '<div class="empty">A carregar…</div>';
+      try { L = await api('GET', '/investidura/clube/' + clube.id); mostra(); $('#pq', m).focus(); } catch (e) { toast(e.message, 1); }
+    };
+    if (M) $('#ireg', m).onchange = (e) => { const s = $('#iclu', m); s.disabled = !e.target.value; s.innerHTML = '<option value="">Escolha o clube…</option>' + invClubes(e.target.value).map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join(''); escolheClube(); };
+    $('#iclu', m).onchange = escolheClube;
+    let t; $('#pq', m).oninput = () => { clearTimeout(t); t = setTimeout(mostra, 250); };
   });
 }
-function mInvForm(d, p) {
-  const M = missao();
-  modal(`<h3>🎖️ ${p ? esc(p.nome) : 'Novo candidato'}</h3>${p ? `<p class="sub">${esc(p.clube)} · ${esc(p.regiao)}</p>` : ''}<form id="fi">
-   ${p ? '' : `<label>Nome completo</label><input name="nome" required><label>Clube (opcional)</label><input name="clube">${M ? `<label>Região</label><select name="regiao_id"><option value="">Escolha…</option>${d.regioes.map((r) => `<option value="${r.id}">${esc(r.nome)}</option>`).join('')}</select>` : ''}`}
+function mInvForm(d, p, lv) {
+  modal(`<h3>🎖️ ${p ? esc(p.nome) : 'Novo candidato'}</h3><p class="sub">${esc((p || lv).clube)} · ${esc((p || lv).regiao)}</p>
+   ${p ? `<div style="margin-bottom:6px">${invSit({ ...p, participante_id: p.id })}</div>` : '<div style="margin-bottom:6px"><span class="tag">Não inscrito no Campori</span></div>'}<form id="fi">
+   ${p ? '' : `<label>Nome completo</label><input name="nome" value="${esc(lv.nome)}" required>`}
    ${invCampos()}<div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Registar</button></div></form>`, (m) => {
-    const f = $('#fi', m);
+    const f = $('#fi', m); invTx(m);
     f.onsubmit = (e) => { e.preventDefault();
-      const b = { ...invLer(f), ...(p ? { participante_id: p.id } : { nome: f.nome.value, clube: f.clube.value, regiao_id: f.regiao_id?.value }) };
+      const b = { ...invLer(f), ...(p ? { participante_id: p.id } : { nome: f.nome.value, clube_id: lv.clube_id }) };
       api('POST', '/investidura', b).then(() => { fechar(); toast('Registado ✓'); render(); }).catch((er) => toast(er.message, 1)); };
   });
 }
 function mInvEditar(x) {
   const M = missao(), livre = !x.participante_id;
   modal(`<h3>✏️ ${esc(x.nome)}</h3><p class="sub">${esc(x.clube || '')} · ${esc(x.regiao)} · <span class="tag ${INV_EST[x.estado][1]}">${INV_EST[x.estado][0]}</span></p><form id="fi">
-   ${livre ? `<label>Nome completo</label><input name="nome" value="${esc(x.nome)}"><label>Clube</label><input name="clube" value="${esc(x.clube || '')}">` : ''}
+   ${livre ? `<label>Nome completo</label><input name="nome" value="${esc(x.nome)}"><label>Clube</label><select name="clube_id">${invClubes(x.regiao).map((c) => `<option value="${c.id}" ${c.id === x.clube_id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>` : ''}
    ${invCampos(x)}<div class="acts"><button type="button" class="btn red" id="del">Tirar da lista</button>${M && x.estado !== 'indicado' ? '<button type="button" class="btn sec" id="rea">Voltar a «Por aprovar»</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
-    const f = $('#fi', m), feito = (t) => () => { fechar(); toast(t); render(); }, erro = (e) => toast(e.message, 1);
-    f.onsubmit = (e) => { e.preventDefault(); api('PUT', '/investidura/' + x.id, { ...invLer(f), ...(livre ? { nome: f.nome.value, clube: f.clube.value } : {}) }).then(feito('Guardado ✓')).catch(erro); };
+    invTx(m); const f = $('#fi', m), feito = (t) => () => { fechar(); toast(t); render(); }, erro = (e) => toast(e.message, 1);
+    f.onsubmit = (e) => { e.preventDefault(); api('PUT', '/investidura/' + x.id, { ...invLer(f), ...(livre ? { nome: f.nome.value, clube_id: f.clube_id.value } : {}) }).then(feito('Guardado ✓')).catch(erro); };
     $('#del', m).onclick = () => { if (confirm(`Tirar ${x.nome} da lista de candidatos?`)) api('DELETE', '/investidura/' + x.id).then(feito('Retirado')).catch(erro); };
     if ($('#rea', m)) $('#rea', m).onclick = () => api('PUT', `/investidura/${x.id}/decidir`, { estado: 'indicado' }).then(feito('Reaberto')).catch(erro);
   });
