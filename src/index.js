@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.12';
+const VERSAO = '5.13';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -806,6 +806,76 @@ ${ctx}`;
   }
 
   // ---- CASOS DE TRANSPORTE (só Missão): resolver pendentes e correcções sem SQL ----
+  if (p[0] === 'investidura') { // candidatos à investidura em Dupla Liderança (registados pelos regionais, aprovados pela Missão)
+    const ehReg = u.papel === 'regional' && !u.convidada;
+    if (!missao && !ehReg) throw new E('Só a Missão e os regionais', 403);
+    const PAG = ['inerencia', 'proprio', 'pendente'];
+    const linha = (id) => DB.prepare('SELECT * FROM investidura WHERE id=?').bind(id).first();
+    const daMinha = (x) => missao || x.regiao_id === u.regiao_id;
+    if (M === 'GET' && p[1] === 'procurar') {
+      const q = String(url.searchParams.get('q') || '').trim(); if (q.length < 3) return json([]);
+      return json((await DB.prepare(`SELECT p.id, p.nome, p.categoria, c.nome clube, r.nome regiao, r.id regiao_id,
+        EXISTS(SELECT 1 FROM investidura i WHERE i.participante_id=p.id) ja
+        FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id
+        WHERE COALESCE(p.desistiu,0)=0 AND (p.nome LIKE ? OR c.nome LIKE ?) ${missao ? '' : 'AND r.id=?'} ORDER BY p.nome LIMIT 40`)
+        .bind('%' + q + '%', '%' + q + '%', ...(missao ? [] : [u.regiao_id])).all()).results);
+    }
+    if (M === 'GET') {
+      const ls = (await DB.prepare(`SELECT i.*, r.nome regiao, COALESCE(c.nome, i.clube_nome) clube, p.categoria
+        FROM investidura i JOIN regioes r ON r.id=i.regiao_id LEFT JOIN participantes p ON p.id=i.participante_id LEFT JOIN clubes c ON c.id=p.clube_id
+        ${missao ? '' : 'WHERE i.regiao_id=?'} ORDER BY r.nome, i.nome`).bind(...(missao ? [] : [u.regiao_id])).all()).results;
+      return json({ lista: ls, regioes: (await DB.prepare('SELECT id, nome FROM regioes ORDER BY nome').all()).results });
+    }
+    const b = await body();
+    const campos = (x) => {
+      const cargo = String(b.cargo ?? x.cargo ?? '').trim().slice(0, 120), pag = b.pagamento ?? x.pagamento ?? 'pendente', obs = String(b.obs ?? x.obs ?? '').trim().slice(0, 300);
+      if (!PAG.includes(pag)) throw new E('Forma de pagamento inválida');
+      if (pag === 'inerencia' && cargo.length < 3) throw new E('Indique o cargo que dá direito à inerência');
+      return { cargo, pag, obs };
+    };
+    if (M === 'POST' && !p[1]) {
+      const f = campos({}); let pid = null, nome, clube = null, rg;
+      if (b.participante_id) {
+        const pa = await DB.prepare('SELECT p.id, p.nome, c.nome clube, c.regiao_id FROM participantes p JOIN clubes c ON c.id=p.clube_id WHERE p.id=?').bind(+b.participante_id).first();
+        if (!pa) throw new E('Pessoa não encontrada', 404);
+        if (!missao && pa.regiao_id !== u.regiao_id) throw new E('Esta pessoa não é da sua região', 403);
+        if (await DB.prepare('SELECT 1 FROM investidura WHERE participante_id=?').bind(pa.id).first()) throw new E(`${pa.nome} já está na lista de candidatos`);
+        pid = pa.id; nome = pa.nome; rg = pa.regiao_id;
+      } else {
+        nome = limpaNome(b.nome); clube = String(b.clube || '').trim().slice(0, 120) || null;
+        if (nome.length < 5) throw new E('Escreva o nome completo');
+        rg = missao ? +b.regiao_id : u.regiao_id;
+        if (!(await DB.prepare('SELECT 1 FROM regioes WHERE id=?').bind(rg).first())) throw new E('Escolha a região');
+        if (await DB.prepare('SELECT 1 FROM investidura WHERE regiao_id=? AND lower(nome)=lower(?)').bind(rg, nome).first()) throw new E(`${nome} já está na lista desta região`);
+      }
+      await DB.prepare(`INSERT INTO investidura (regiao_id, participante_id, nome, clube_nome, cargo, pagamento, obs, estado, por_id, por_nome) VALUES (?,?,?,?,?,?,?,'indicado',?,?)`)
+        .bind(rg, pid, nome, clube, f.cargo, f.pag, f.obs, u.id, u.nome).run();
+      req._log && (req._log.txt = `registou ${nome} como candidato(a) à investidura (Dupla Liderança)`);
+      return json({ ok: true });
+    }
+    const x = p[1] && await linha(+p[1]);
+    if (!x || !daMinha(x)) throw new E('Candidato não encontrado', 404);
+    if (M === 'PUT' && p[2] === 'decidir') {
+      if (!missao) throw new E('Só a Missão aprova', 403);
+      if (!['aprovado', 'recusado', 'indicado'].includes(b.estado)) throw new E('Estado inválido');
+      await DB.prepare("UPDATE investidura SET estado=?, nota=?, decidido_por=?, decidido_em=datetime('now') WHERE id=?").bind(b.estado, String(b.nota || '').trim().slice(0, 300) || null, u.nome, x.id).run();
+      req._log && (req._log.txt = `${b.estado === 'aprovado' ? 'aprovou' : b.estado === 'recusado' ? 'recusou' : 'reabriu'} a candidatura de ${x.nome} (investidura)`);
+      return json({ ok: true });
+    }
+    if (!missao && x.estado === 'aprovado') throw new E('Já foi aprovado pela Missão: peça à Missão para alterar');
+    if (M === 'PUT') {
+      const f = campos(x), nome = x.participante_id ? x.nome : (b.nome !== undefined ? limpaNome(b.nome) : x.nome);
+      if (nome.length < 5) throw new E('Escreva o nome completo');
+      await DB.prepare("UPDATE investidura SET nome=?, clube_nome=?, cargo=?, pagamento=?, obs=?, estado=CASE WHEN estado='recusado' THEN 'indicado' ELSE estado END WHERE id=?")
+        .bind(nome, x.participante_id ? null : (b.clube !== undefined ? String(b.clube).trim().slice(0, 120) || null : x.clube_nome), f.cargo, f.pag, f.obs, x.id).run();
+      return json({ ok: true });
+    }
+    if (M === 'DELETE') {
+      await DB.prepare('DELETE FROM investidura WHERE id=?').bind(x.id).run();
+      req._log && (req._log.txt = `tirou ${x.nome} da lista de candidatos à investidura`);
+      return json({ ok: true });
+    }
+  }
   if (p[0] === 'tcasos') {
     if (!missao) throw new E('Só a Missão', 403);
     const pessoa = (id) => DB.prepare('SELECT p.*, c.nome clube, r.nome regiao FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id WHERE p.id=?').bind(id).first();

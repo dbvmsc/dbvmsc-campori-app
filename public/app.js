@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.12';
+const VERSAO = '5.13';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -24,6 +24,7 @@ const IC = {
   tel: I('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
   ia: I('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7l1 2.5L15.5 10 13 11l-1 2.5L11 11l-2.5-1L11 9.5z"/>'),
   actividade: I('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'),
+  investidura: I('<circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/>'),
   desafio: I('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/>'),
   lupa: I('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
   ok: I('<path d="M20 6 9 17l-5-5"/>'),
@@ -163,7 +164,7 @@ function render() {
   $('#app').innerHTML = `${navigator.onLine ? '' : '<div class="off">Sem internet</div>'}
   <header class="top"><img class="logo" src="/logo.png" alt=""><div class="tt"><b>Maranata, ${esc(u.nome.split(' ')[0])}</b><small>${esc(S.me.user.missao_nome || S.me.clube?.nome || S.me.regiao?.nome || 'Coordenação da Missão')}</small></div>
    ${papel() === 'missao' ? `<a class="ib act-m" href="#/actividade" title="Actividade">${IC.actividade}</a>` : ''}${coord() ? `<button class="ib" id="lp" title="Procurar">${IC.lupa}</button>` : `<button class="ib" id="sn" title="Avisos">${IC.sino}${S.naoLidos ? `<span class="dot">${S.naoLidos}</span>` : ''}</button>`}<button class="ib ia" id="bia" title="Assistente">${IC.ia}</button><button class="ib" id="bt" title="Tema">${escuro ? IC.sol : IC.lua}</button><button class="sair" id="bs">${IC.sair}<span>Sair</span></button></header>
-  <div class="wrap"><nav class="side">${[...abas()].sort((a, b) => (b[0] === 'painel') - (a[0] === 'painel')).map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}">${IC[k]}${n}</a>`).join('')}${coord() && !u.convidada ? `<a href="#/desafio" class="${r === 'desafio' ? 'on' : ''}">${IC.desafio}Desafio</a>` : ''}${papel() === 'missao' ? `<a href="#/actividade" class="${r === 'actividade' ? 'on' : ''}">${IC.actividade}Actividade</a>` : ''}<a href="#" id="bia2" class="ia">${IC.ia}Assistente IA</a><div class="sep">v${VERSAO}</div></nav><main id="main"><div class="empty">A carregar…</div></main></div>
+  <div class="wrap"><nav class="side">${[...abas()].sort((a, b) => (b[0] === 'painel') - (a[0] === 'painel')).map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}">${IC[k]}${n}</a>`).join('')}${coord() && !u.convidada ? `<a href="#/desafio" class="${r === 'desafio' ? 'on' : ''}">${IC.desafio}Desafio</a>` : ''}${coord() && !u.convidada ? `<a href="#/investidura" class="${r === 'investidura' ? 'on' : ''}">${IC.investidura}Investidura</a>` : ''}${papel() === 'missao' ? `<a href="#/actividade" class="${r === 'actividade' ? 'on' : ''}">${IC.actividade}Actividade</a>` : ''}<a href="#" id="bia2" class="ia">${IC.ia}Assistente IA</a><div class="sep">v${VERSAO}</div></nav><main id="main"><div class="empty">A carregar…</div></main></div>
   <nav class="nav">${abas().map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}${k === 'painel' ? ' centro' : ''}">${k === 'painel' ? `<span class="bola">${IC[k]}</span>` : IC[k]}${n}</a>`).join('')}</nav>`;
   $('#bs').onclick = () => sair();
   if (u.convidada) ['#bia', '#bia2', '#lp'].forEach((k) => $(k) && ($(k).style.display = 'none'));
@@ -833,6 +834,88 @@ async function pdfDesafio(x, mn) {
 }
 
 // ===================== ACTIVIDADE (só Missão): quem está a usar a app e o que faz =====================
+// ===== Investidura · Dupla Liderança (candidatos registados pelos regionais, aprovados pela Missão)
+const INV_PAG = { inerencia: ['Inerência de cargo', 'b'], proprio: ['Paga pelo candidato', 'ok'], pendente: ['Por pagar', 'w'] };
+const INV_EST = { indicado: ['Por aprovar', 'w'], aprovado: ['Aprovado', 'ok'], recusado: ['Recusado', 'no'] };
+let invF = { estado: '', reg: '', q: '' };
+V.investidura = async (el) => {
+  const M = missao(), d = await api('GET', '/investidura'), F = invF;
+  const L = d.lista.filter((x) => (!F.estado || x.estado === F.estado) && (!F.reg || x.regiao === F.reg));
+  const n = (k, v) => d.lista.filter((x) => x[k] === v).length;
+  const grp = {}; for (const x of L) (grp[x.regiao] ||= []).push(x);
+  const regs = [...new Set(d.lista.map((x) => x.regiao))].sort();
+  const linha = (x) => `<div class="row" style="cursor:default" data-txt="${esc(norm(x.nome + ' ' + (x.clube || '') + ' ' + (x.cargo || '')))}"><div class="t"><b>${esc(x.nome)}</b>
+    <small>${esc(x.clube || 'Sem clube indicado')}${x.cargo ? ' · ' + esc(x.cargo) : ''}${x.obs ? ' · 📝 ' + esc(x.obs) : ''}</small>
+    <div><span class="tag ${INV_EST[x.estado][1]}">${INV_EST[x.estado][0]}</span><span class="tag ${INV_PAG[x.pagamento][1]}">${INV_PAG[x.pagamento][0]}</span>${x.nota ? `<small style="display:block;color:var(--mut)">Missão: ${esc(x.nota)}</small>` : ''}</div></div>
+    <div class="v" style="white-space:nowrap">${M && x.estado !== 'aprovado' ? `<button class="btn sm" data-ap="${x.id}">Aprovar</button> ` : ''}${M && x.estado === 'indicado' ? `<button class="btn red sm" data-rc="${x.id}">Recusar</button> ` : ''}${M || x.estado !== 'aprovado' ? `<button class="btn sec sm" data-ed="${x.id}">✏️</button>` : ''}</div></div>`;
+  el.innerHTML = `<div class="print-h"><b>Candidatos à investidura · Dupla Liderança</b> — ${dt(S.me.hoje)}</div><h1>🎖️ Investidura · Dupla Liderança</h1>
+  <p class="sub">${M ? 'Candidatos registados pelos regionais. A Missão aprova.' : 'Registe os candidatos da sua região. A Missão aprova.'}</p>
+  <div class="grid"><div class="card kpi"><small>Candidatos</small><b>${d.lista.length}</b><i>${M ? regs.length + ' região(ões)' : 'na sua região'}</i></div>
+   <div class="card kpi gold"><small>Por aprovar</small><b>${n('estado', 'indicado')}</b><i>à espera da Missão</i></div>
+   <div class="card kpi green"><small>Aprovados</small><b>${n('estado', 'aprovado')}</b><i>${n('estado', 'recusado')} recusado(s)</i></div>
+   <div class="card kpi"><small>Taxa de investidura</small><b>${n('pagamento', 'inerencia')}</b><i>por inerência · ${n('pagamento', 'proprio')} pagas · ${n('pagamento', 'pendente')} por pagar</i></div></div>
+  <div class="tools noprint" style="margin-top:12px"><input type="search" id="iq" placeholder="Procurar nome, clube ou cargo…" value="${esc(F.q)}">
+   ${M ? `<select id="ir"><option value="">Todas as regiões</option>${regs.map((r) => `<option ${F.reg === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}</div>
+  <div class="chips noprint">${[['', 'Todos'], ['indicado', 'Por aprovar'], ['aprovado', 'Aprovados'], ['recusado', 'Recusados']].map(([k, t]) => `<button data-e="${k}" class="${F.estado === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  <div class="acts noprint" style="justify-content:flex-start"><button class="btn" id="iadd">+ Registar candidato</button></div>
+  <div id="il">${Object.keys(grp).sort().map((r) => `${M ? `<h2>${esc(r)} <small style="color:var(--mut);font-weight:400">(${grp[r].length})</small></h2>` : ''}<div class="list">${grp[r].map(linha).join('')}</div>`).join('') || '<div class="empty">Ainda não há candidatos registados.</div>'}</div>
+  <div class="acts noprint"><button class="btn sec" id="iex">${IC.csv} Excel (CSV)</button><button class="btn sec" onclick="print()">🖨️ Imprimir / PDF</button></div>`;
+  const aplica = () => $('#il').querySelectorAll('.list').forEach((b) => filtraLinhas(b, F.q));
+  $('#iq').oninput = (e) => { F.q = e.target.value; aplica(); }; if (F.q) aplica();
+  if ($('#ir')) $('#ir').onchange = (e) => { F.reg = e.target.value; render(); };
+  el.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { F.estado = b.dataset.e; render(); }));
+  $('#iadd').onclick = () => mInvRegistar(d);
+  const byId = (id) => d.lista.find((x) => x.id === +id);
+  el.querySelectorAll('[data-ed]').forEach((b) => (b.onclick = () => mInvEditar(byId(b.dataset.ed))));
+  el.querySelectorAll('[data-ap]').forEach((b) => (b.onclick = () => api('PUT', `/investidura/${b.dataset.ap}/decidir`, { estado: 'aprovado' }).then(() => { toast('Aprovado ✓'); render(); }).catch((e) => toast(e.message, 1))));
+  el.querySelectorAll('[data-rc]').forEach((b) => (b.onclick = () => { const x = byId(b.dataset.rc);
+    modal(`<h3>Recusar ${esc(x.nome)}?</h3><label>Motivo (o regional vai ver)</label><input id="nt" placeholder="Ex.: não cumpre os requisitos"><div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn red" id="ok">Recusar</button></div>`, (m) => {
+      $('#ok', m).onclick = () => api('PUT', `/investidura/${x.id}/decidir`, { estado: 'recusado', nota: $('#nt', m).value }).then(() => { fechar(); toast('Recusado'); render(); }).catch((e) => toast(e.message, 1)); }); }));
+  $('#iex').onclick = () => baixar('candidatos_investidura_dupla_lideranca.csv', csv(['Nº', 'Região', 'Clube', 'Nome', 'Cargo', 'Taxa de investidura', 'Estado', 'Observações', 'Nota da Missão', 'Registado por'],
+    d.lista.map((x, i) => [i + 1, x.regiao, x.clube || '', x.nome, x.cargo || '', INV_PAG[x.pagamento][0], INV_EST[x.estado][0], x.obs || '', x.nota || '', x.por_nome || ''])));
+};
+const invCampos = (x = {}) => `<label>Cargo / função</label><input name="cargo" value="${esc(x.cargo || '')}" placeholder="Ex.: Secretária Regional">
+  <label>Taxa de investidura</label><select name="pagamento">${Object.entries(INV_PAG).map(([k, [t]]) => `<option value="${k}" ${k === (x.pagamento || 'pendente') ? 'selected' : ''}>${t}</option>`).join('')}</select>
+  <p class="sub" style="margin:4px 0 0">«Inerência de cargo»: a taxa é coberta por causa do cargo. Nesse caso o cargo é obrigatório.</p>
+  <label>Observações</label><input name="obs" value="${esc(x.obs || '')}" placeholder="Opcional">`;
+const invLer = (f) => ({ cargo: f.cargo.value, pagamento: f.pagamento.value, obs: f.obs.value });
+function mInvRegistar(d) {
+  const M = missao();
+  modal(`<h3>🎖️ Registar candidato</h3><p class="sub">Procure entre os inscritos${M ? '' : ' da sua região'} (pelo menos 3 letras).</p>
+   <input id="pq" placeholder="Nome ou clube…" autocomplete="off"><div id="pr" style="margin-top:8px"></div>
+   <p class="sub" style="margin-top:10px"><a href="#" id="livre">A pessoa não está na lista? Escrever o nome</a></p>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
+    let t; const busca = async () => { const q = $('#pq', m).value.trim(); if (q.length < 3) { $('#pr', m).innerHTML = ''; return; }
+      try { const L = await api('GET', '/investidura/procurar?q=' + encodeURIComponent(q));
+        $('#pr', m).innerHTML = L.length ? L.map((x, i) => `<div class="row" data-i="${i}"><div class="t"><b>${esc(x.nome)}</b><small>${esc(x.clube)} · ${esc(x.regiao)} · ${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</small></div><div class="v">${x.ja ? '<span class="tag ok">Já registado</span>' : '<span class="tag b">Escolher</span>'}</div></div>`).join('') : '<div class="empty">Ninguém encontrado.</div>';
+        $('#pr', m).querySelectorAll('[data-i]').forEach((r) => (r.onclick = () => { const x = L[+r.dataset.i]; if (!x.ja) mInvForm(d, x); }));
+      } catch (e) { toast(e.message, 1); } };
+    $('#pq', m).oninput = () => { clearTimeout(t); t = setTimeout(busca, 350); }; $('#pq', m).focus();
+    $('#livre', m).onclick = (e) => { e.preventDefault(); mInvForm(d, null); };
+  });
+}
+function mInvForm(d, p) {
+  const M = missao();
+  modal(`<h3>🎖️ ${p ? esc(p.nome) : 'Novo candidato'}</h3>${p ? `<p class="sub">${esc(p.clube)} · ${esc(p.regiao)}</p>` : ''}<form id="fi">
+   ${p ? '' : `<label>Nome completo</label><input name="nome" required><label>Clube (opcional)</label><input name="clube">${M ? `<label>Região</label><select name="regiao_id"><option value="">Escolha…</option>${d.regioes.map((r) => `<option value="${r.id}">${esc(r.nome)}</option>`).join('')}</select>` : ''}`}
+   ${invCampos()}<div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Registar</button></div></form>`, (m) => {
+    const f = $('#fi', m);
+    f.onsubmit = (e) => { e.preventDefault();
+      const b = { ...invLer(f), ...(p ? { participante_id: p.id } : { nome: f.nome.value, clube: f.clube.value, regiao_id: f.regiao_id?.value }) };
+      api('POST', '/investidura', b).then(() => { fechar(); toast('Registado ✓'); render(); }).catch((er) => toast(er.message, 1)); };
+  });
+}
+function mInvEditar(x) {
+  const M = missao(), livre = !x.participante_id;
+  modal(`<h3>✏️ ${esc(x.nome)}</h3><p class="sub">${esc(x.clube || '')} · ${esc(x.regiao)} · <span class="tag ${INV_EST[x.estado][1]}">${INV_EST[x.estado][0]}</span></p><form id="fi">
+   ${livre ? `<label>Nome completo</label><input name="nome" value="${esc(x.nome)}"><label>Clube</label><input name="clube" value="${esc(x.clube || '')}">` : ''}
+   ${invCampos(x)}<div class="acts"><button type="button" class="btn red" id="del">Tirar da lista</button>${M && x.estado !== 'indicado' ? '<button type="button" class="btn sec" id="rea">Voltar a «Por aprovar»</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
+    const f = $('#fi', m), feito = (t) => () => { fechar(); toast(t); render(); }, erro = (e) => toast(e.message, 1);
+    f.onsubmit = (e) => { e.preventDefault(); api('PUT', '/investidura/' + x.id, { ...invLer(f), ...(livre ? { nome: f.nome.value, clube: f.clube.value } : {}) }).then(feito('Guardado ✓')).catch(erro); };
+    $('#del', m).onclick = () => { if (confirm(`Tirar ${x.nome} da lista de candidatos?`)) api('DELETE', '/investidura/' + x.id).then(feito('Retirado')).catch(erro); };
+    if ($('#rea', m)) $('#rea', m).onclick = () => api('PUT', `/investidura/${x.id}/decidir`, { estado: 'indicado' }).then(feito('Reaberto')).catch(erro);
+  });
+}
 V.actividade = async (el) => {
   if (S.me.user.papel !== 'missao') { el.innerHTML = '<div class="empty">Só a Missão.</div>'; return; }
   const nrm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -1509,7 +1592,7 @@ V.geral = async (el) => {
   const top = [...ls].sort((a, b) => b.n - a.n).slice(0, 5);
   el.innerHTML = `<div class="print-h"><b>${esc(ev.nome)}</b> — Painel geral — ${dt(h)}</div>
   ${npd ? `<div class="alert" style="cursor:pointer" id="vp">📨 <b>${npd} pedido(s)</b> de inclusão/retirada à espera de resposta.</div>` : ''}
-  <a class="alert dsf" href="#/desafio">🏆 <b>Desafio entre Missões</b>: ${M ? 'veja as inscrições de todas as regiões' : 'indique os desbravadores da sua região'} até sexta-feira, 18/12, às 23h59.</a>
+  <a class="alert dsf" href="#/investidura">🎖️ <b>Investidura · Dupla Liderança</b>: ${M ? 'veja e aprove os candidatos registados pelos regionais' : 'registe os candidatos da sua região'}.</a>
   ${s('rem_pend') ? `<div class="alert" style="cursor:pointer" id="vr">🚌 <b>${s('rem_pend')} reporte(s) de transporte</b> à espera de validação.</div>` : ''}
   <h1>${M ? 'Missão Sul de Luanda e Cabinda' : 'Região ' + esc(S.me.regiao?.nome || '')}</h1><p class="sub">${esc(ev.nome)}</p>
   <div class="card hero"><small>${f >= 0 ? 'Dias até à partida' : 'Campori a decorrer'}</small><div class="big">${Math.max(0, f)}</div><small>${esc(ev.local)} · ${dt(ev.inicio)} a ${dt(ev.fim)}</small>
