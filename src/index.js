@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.13';
+const VERSAO = '5.14';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -1213,9 +1213,11 @@ ${ctx}`;
       for (const k of FICHA_CAMPOS) if (b[k] !== undefined) d[k] = String(b[k]).trim().slice(0, 500);
       d.nascimento = dataISO(d.nascimento) || '';
       const obrig = pp.categoria === 'Desbravador' ? FICHA_OBRIG_DBV : FICHA_OBRIG_DIR;
-      const completa = obrig.every((k) => d[k]) && d.ficha_entregue === 'Sim' && (pp.categoria !== 'Desbravador' || d.autorizacao_entregue === 'Sim') ? 1 : 0;
+      const completa = obrig.every((k) => d[k]) && (pp.categoria !== 'Desbravador' || d.autorizacao_entregue === 'Sim') ? 1 : 0;
+      // v5.14: a ficha médica fica marcada sozinha quando a parte de saúde e os contactos estão preenchidos; a autorização dos pais continua manual
+      const saude = (pp.categoria === 'Desbravador' ? ['enc_nome', 'enc_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes'] : FICHA_OBRIG_DIR).every((k) => d[k]);
       const sync = { nascimento: d.nascimento || pp.nascimento, encarregado: d.enc_nome || pp.encarregado, telefone: pp.categoria === 'Desbravador' ? d.enc_tel || pp.telefone : pp.telefone,
-        autorizacao: d.autorizacao_entregue === 'Sim' ? 1 : d.autorizacao_entregue === 'Não' ? 0 : pp.autorizacao, ficha_medica: d.ficha_entregue === 'Sim' ? 1 : d.ficha_entregue === 'Não' ? 0 : pp.ficha_medica };
+        autorizacao: d.autorizacao_entregue === 'Sim' ? 1 : d.autorizacao_entregue === 'Não' ? 0 : pp.autorizacao, ficha_medica: saude || d.ficha_entregue === 'Sim' ? 1 : d.ficha_entregue === 'Não' ? 0 : pp.ficha_medica };
       await DB.batch([
         DB.prepare(`INSERT INTO fichas (participante_id,clube_id,dados,completa,atualizado_por) VALUES (?,?,?,?,?) ON CONFLICT(participante_id) DO UPDATE SET dados=excluded.dados, completa=excluded.completa, atualizado_por=excluded.atualizado_por, atualizado_em=datetime('now','+1 hour')`).bind(pp.id, c.id, JSON.stringify(d), completa, u.nome),
         DB.prepare('UPDATE participantes SET nascimento=?, encarregado=?, telefone=?, autorizacao=?, ficha_medica=? WHERE id=?').bind(sync.nascimento, sync.encarregado, sync.telefone, sync.autorizacao, sync.ficha_medica, pp.id)]);

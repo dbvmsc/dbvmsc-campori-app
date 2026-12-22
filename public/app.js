@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.13';
+const VERSAO = '5.14';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -1006,7 +1006,7 @@ const FICHA = [
   ['Autorizações', [['autoriza_tratamento', 'O encarregado autoriza tratamento médico de urgência', SIM_NAO], ['autoriza_imagem', 'Autoriza fotografias e vídeos', SIM_NAO],
     ['autorizacao_entregue', 'Autorização de participação assinada e entregue', SIM_NAO], ['ficha_entregue', 'Ficha médica assinada e entregue', SIM_NAO], ['data_entrega', 'Data de entrega', 'date'], ['recebido_por', 'Recebido por']]],
 ];
-const OBRIG = { Desbravador: ['nascimento', 'enc_nome', 'enc_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes', 'autoriza_tratamento', 'autorizacao_entregue', 'ficha_entregue'], Direção: ['emerg_nome', 'emerg_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes', 'ficha_entregue'] };
+const OBRIG = { Desbravador: ['nascimento', 'enc_nome', 'enc_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes', 'autoriza_tratamento', 'autorizacao_entregue'], Direção: ['emerg_nome', 'emerg_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes'] };
 const ROT = { ...Object.fromEntries(FICHA.flatMap(([, cs]) => cs.map(([k, l]) => [k, l]))), alergias: 'Alergias (medicamentos, alimentos e picadas)' };
 const nenhum = (v) => /^nenhum/i.test(String(v || '').trim());
 // junta as 3 alergias no campo geral (o que a app já usava); sem as 3 preenchidas, mantém o registo antigo
