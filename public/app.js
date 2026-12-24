@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.14';
+const VERSAO = '5.15';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -24,6 +24,7 @@ const IC = {
   tel: I('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
   ia: I('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7l1 2.5L15.5 10 13 11l-1 2.5L11 11l-2.5-1L11 9.5z"/>'),
   actividade: I('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'),
+  embarque: I('<rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16M8 21v-4M16 21v-4"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/>'),
   investidura: I('<circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/>'),
   desafio: I('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/>'),
   lupa: I('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
@@ -164,7 +165,7 @@ function render() {
   $('#app').innerHTML = `${navigator.onLine ? '' : '<div class="off">Sem internet</div>'}
   <header class="top"><img class="logo" src="/logo.png" alt=""><div class="tt"><b>Maranata, ${esc(u.nome.split(' ')[0])}</b><small>${esc(S.me.user.missao_nome || S.me.clube?.nome || S.me.regiao?.nome || 'Coordenação da Missão')}</small></div>
    ${papel() === 'missao' ? `<a class="ib act-m" href="#/actividade" title="Actividade">${IC.actividade}</a>` : ''}${coord() ? `<button class="ib" id="lp" title="Procurar">${IC.lupa}</button>` : `<button class="ib" id="sn" title="Avisos">${IC.sino}${S.naoLidos ? `<span class="dot">${S.naoLidos}</span>` : ''}</button>`}<button class="ib ia" id="bia" title="Assistente">${IC.ia}</button><button class="ib" id="bt" title="Tema">${escuro ? IC.sol : IC.lua}</button><button class="sair" id="bs">${IC.sair}<span>Sair</span></button></header>
-  <div class="wrap"><nav class="side">${[...abas()].sort((a, b) => (b[0] === 'painel') - (a[0] === 'painel')).map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}">${IC[k]}${n}</a>`).join('')}${coord() && !u.convidada ? `<a href="#/desafio" class="${r === 'desafio' ? 'on' : ''}">${IC.desafio}Desafio</a>` : ''}${coord() && !u.convidada ? `<a href="#/investidura" class="${r === 'investidura' ? 'on' : ''}">${IC.investidura}Investidura</a>` : ''}${papel() === 'missao' ? `<a href="#/actividade" class="${r === 'actividade' ? 'on' : ''}">${IC.actividade}Actividade</a>` : ''}<a href="#" id="bia2" class="ia">${IC.ia}Assistente IA</a><div class="sep">v${VERSAO}</div></nav><main id="main"><div class="empty">A carregar…</div></main></div>
+  <div class="wrap"><nav class="side">${[...abas()].sort((a, b) => (b[0] === 'painel') - (a[0] === 'painel')).map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}">${IC[k]}${n}</a>`).join('')}${coord() && !u.convidada ? `<a href="#/desafio" class="${r === 'desafio' ? 'on' : ''}">${IC.desafio}Desafio</a>` : ''}${coord() && !u.convidada ? `<a href="#/embarque" class="${r === 'embarque' ? 'on' : ''}">${IC.embarque}Embarque</a>` : ''}${coord() && !u.convidada ? `<a href="#/investidura" class="${r === 'investidura' ? 'on' : ''}">${IC.investidura}Investidura</a>` : ''}${papel() === 'missao' ? `<a href="#/actividade" class="${r === 'actividade' ? 'on' : ''}">${IC.actividade}Actividade</a>` : ''}<a href="#" id="bia2" class="ia">${IC.ia}Assistente IA</a><div class="sep">v${VERSAO}</div></nav><main id="main"><div class="empty">A carregar…</div></main></div>
   <nav class="nav">${abas().map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}${k === 'painel' ? ' centro' : ''}">${k === 'painel' ? `<span class="bola">${IC[k]}</span>` : IC[k]}${n}</a>`).join('')}</nav>`;
   $('#bs').onclick = () => sair();
   if (u.convidada) ['#bia', '#bia2', '#lp'].forEach((k) => $(k) && ($(k).style.display = 'none'));
@@ -211,6 +212,7 @@ V.painel = async (el) => {
   ${d.proximas.length ? `<h2>A seguir na checklist</h2><div class="list">${d.proximas.map((t) => { const k = dias(d.hoje, t.prazo); return `<a class="row" href="${lk('tarefas')}" style="text-decoration:none"><div class="t"><b>${esc(t.titulo)}</b></div><span class="tag ${k < 0 ? 'no' : k <= 7 ? 'w' : 'b'}">${k < 0 ? 'Atrasada' : dt(t.prazo)}</span></a>`; }).join('')}</div>` : ''}
   <div class="acts noprint"><a class="btn green" target="_blank" rel="noopener" href="${wa('', txt)}">${IC.wa} Partilhar no WhatsApp</a></div>`;
   if ($('#lc')) $('#lc').onclick = (e) => { e.preventDefault(); mContrib(); };
+  if (!coord()) bannerTransporte(el);
 };
 
 // ---------- ACAMPANTES ----------
@@ -279,7 +281,7 @@ V.pessoas = async (el) => {
   <div class="tools"><input type="search" id="bp" placeholder="Procurar acampante, encarregado ou telefone…" value="${esc(buscaP)}" autocomplete="off"></div>
   <div class="chips">${Object.entries(F).map(([k, [n, f]]) => `<button data-f="${k}" class="${filtro === k ? 'on' : ''}">${n} (${ps.filter(f).length})</button>`).join('')}</div>
   <div class="list" id="lst">${l.map(linha).join('') || '<div class="empty">Ninguém aqui.</div>'}</div>
-  <div class="acts noprint">${ed ? `<button class="btn gold" id="ct">💰 Contribuições do clube (${ks.length})</button>` : ''}${missao() ? `<button class="btn sec" id="il">${IC.csv} Importar lista</button>` : ''}${papel() === 'director' ? '<div class="alert" style="margin-top:10px">🔒 <b>Lista fechada.</b> Já não é possível pedir inclusões, e as desistências são definitivas.</div>' : ''}<button class="btn sec" onclick="print()">${IC.print} Imprimir</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
+  <div class="acts noprint">${ed ? `<button class="btn gold" id="ct">💰 Contribuições do clube (${ks.length})</button>` : ''}${missao() ? `<button class="btn sec" id="il">${IC.csv} Importar lista</button>` : ''}${papel() === 'director' ? '<div class="alert" style="margin-top:10px">🔒 <b>Lista fechada.</b> Já não é possível pedir inclusões, e as desistências são definitivas.</div>' : ''}<button class="btn sec" onclick="imprimirPagina()">${IC.print} Imprimir</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
   el.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filtro = b.dataset.f; redesenhar(); }));
   const lst = $('#lst', el); $('#bp', el).oninput = (e) => { buscaP = e.target.value; filtraLinhas(lst, buscaP); }; if (buscaP) filtraLinhas(lst, buscaP);
   lst.onclick = (e) => { const r = e.target.closest('.row[data-id]'); if (!r) return; const p = ps.find((x) => x.id === +r.dataset.id), b = e.target.closest('[data-k],[data-c]');
@@ -860,7 +862,7 @@ V.investidura = async (el) => {
   <div class="chips noprint">${[['', 'Todos'], ['indicado', 'Por aprovar'], ['aprovado', 'Aprovados'], ['recusado', 'Recusados']].map(([k, t]) => `<button data-e="${k}" class="${F.estado === k ? 'on' : ''}">${t}</button>`).join('')}</div>
   <div class="acts noprint" style="justify-content:flex-start"><button class="btn" id="iadd">+ Registar candidato</button></div>
   <div id="il">${Object.keys(grp).sort().map((r) => `${M ? `<h2>${esc(r)} <small style="color:var(--mut);font-weight:400">(${grp[r].length})</small></h2>` : ''}<div class="list">${grp[r].map(linha).join('')}</div>`).join('') || '<div class="empty">Ainda não há candidatos registados.</div>'}</div>
-  <div class="acts noprint"><button class="btn sec" id="iex">${IC.csv} Excel (CSV)</button><button class="btn sec" onclick="print()">🖨️ Imprimir / PDF</button></div>`;
+  <div class="acts noprint"><button class="btn sec" id="iex">${IC.csv} Excel (CSV)</button><button class="btn sec" onclick="imprimirPagina()">🖨️ Imprimir / PDF</button></div>`;
   const aplica = () => $('#il').querySelectorAll('.list').forEach((b) => filtraLinhas(b, F.q));
   $('#iq').oninput = (e) => { F.q = e.target.value; aplica(); }; if (F.q) aplica();
   if ($('#ir')) $('#ir').onchange = (e) => { F.reg = e.target.value; render(); };
@@ -1064,14 +1066,69 @@ async function mFicha(pid, ed) {
   });
 }
 // mostra o documento dentro da app (no iPhone, uma janela nova ficava sem botão para voltar)
+// v5.15: no telemóvel (sobretudo com a app instalada) o print() não funciona → gera-se um PDF para partilhar/guardar/imprimir
+const usarPDF = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const nomeFicheiro = (t) => String(t || 'documento').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 60) + '.pdf';
+async function gerarPDF(html, titulo) { // desenha o documento numa folha A4 escondida e corta as páginas sem partir linhas/cartões
+  toast('A preparar o PDF…');
+  const fr = document.createElement('iframe'), W = 794, A4 = 1123, MG = 38, PH = A4 - 2 * MG, MM = 210 / W;
+  fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:' + W + 'px;height:' + A4 + 'px;border:0;background:#fff';
+  try {
+    await Promise.all([carregaJS('/html2canvas.min.js', 'html2canvas'), carregaJS('/jspdf.min.js', 'jspdf')]);
+    await new Promise((ok) => { fr.onload = ok; fr.srcdoc = html; document.body.append(fr); });
+    const doc = fr.contentDocument, win = fr.contentWindow, st = doc.createElement('style');
+    st.textContent = `html,body{background:#fff!important}html{height:auto!important}body{box-sizing:border-box!important;margin:0!important;padding:0 34px!important;max-width:none!important;width:${W}px!important;min-height:0!important}.pg{border:0!important;margin:0!important;padding-bottom:0!important}.noprint{display:none!important}`;
+    doc.head.append(st);
+    await Promise.all([...doc.images].map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))));
+    if (doc.fonts) await doc.fonts.ready;
+    const H = Math.ceil(Math.max(doc.body.getBoundingClientRect().bottom, ...[...doc.body.children].map((e) => e.getBoundingClientRect().bottom)) + 4); fr.style.height = H + 'px';
+    await new Promise((r) => setTimeout(r, 60));
+    const forc = [], evitar = [];
+    doc.body.querySelectorAll('*').forEach((e) => { const r = e.getBoundingClientRect(); if (!r.height) return; const cs = win.getComputedStyle(e);
+      if (cs.pageBreakBefore === 'always' || cs.breakBefore === 'page') forc.push(r.top);
+      if ((cs.pageBreakAfter === 'always' || cs.breakAfter === 'page') && e.nextElementSibling) forc.push(r.bottom);
+      if (e.matches('tr,li,p,h1,h2,h3,h4,img,svg,.c,.l,.row,.ass,.tt,.rod,.nm,.cl,.bh')) evitar.push([r.top, r.bottom]); });
+    forc.sort((a, b) => a - b);
+    const cortes = [0]; let y = 0;
+    while (y < H - 12) {
+      const lim = y + PH, f = forc.find((v) => v > y + 5 && v <= lim); let c = lim;
+      if (f) c = f; else if (lim >= H) c = H; else for (let t = Math.floor(lim); t > y + PH * 0.4; t--) if (!evitar.some(([a, b]) => a < t - 0.5 && b > t + 0.5)) { c = t; break; }
+      cortes.push(c); y = c;
+    }
+    const cv = await html2canvas(doc.body, { scale: 2, backgroundColor: '#ffffff', width: W, windowWidth: W, height: H, windowHeight: H, useCORS: true, logging: false }), k = cv.width / W;
+    const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+    for (let i = 1; i < cortes.length; i++) {
+      const a = cortes[i - 1], h = cortes[i] - a; if (h < 2) continue;
+      const pc = document.createElement('canvas'); pc.width = cv.width; pc.height = Math.ceil(h * k);
+      const cx = pc.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, pc.width, pc.height); cx.drawImage(cv, 0, -Math.round(a * k));
+      if (i > 1) pdf.addPage();
+      pdf.addImage(pc.toDataURL('image/jpeg', 0.9), 'JPEG', 0, MG * MM, 210, h * MM);
+    }
+    const blob = pdf.output('blob'), f = new File([blob], nomeFicheiro(titulo), { type: 'application/pdf' }), url = URL.createObjectURL(blob);
+    const podePartilhar = navigator.canShare && navigator.canShare({ files: [f] });
+    modal(`<h2>📄 PDF pronto</h2><p class="sub">${esc(f.name)} · ${cortes.length - 1} página(s)</p><p>Partilhe por WhatsApp ou guarde o PDF e abra-o para imprimir.</p>
+     <div class="acts">${podePartilhar ? `<button class="btn green" id="pp">${IC.wa} Partilhar (WhatsApp…)</button>` : ''}<a class="btn" id="pg" href="${url}" download="${esc(f.name)}">⬇️ Guardar PDF</a><button class="btn sec" id="px">Fechar</button></div>`, (m) => {
+      $('#px', m).onclick = fechar;
+      if ($('#pp', m)) $('#pp', m).onclick = () => navigator.share({ files: [f], title: titulo }).catch((e) => { if (e.name !== 'AbortError') toast('Não foi possível partilhar: use Guardar PDF', 1); });
+    });
+  } catch (e) { toast('Não foi possível criar o PDF: ' + e.message, 1); }
+  finally { fr.remove(); }
+}
+function imprimirPagina(titulo) { // botões "Imprimir" das páginas da app
+  if (!usarPDF()) return print();
+  const c = document.createElement('div'); c.innerHTML = $('#main').innerHTML; c.querySelectorAll('.noprint,.acts,button,input,select').forEach((x) => x.remove());
+  gerarPDF(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><link rel="stylesheet" href="${location.origin}/style.css?v=${VERSAO}"><style>body{background:#fff;color:#111}.print-h{display:block!important}</style></head><body>${c.innerHTML}</body></html>`, titulo || document.title);
+}
 function verDoc(titulo, html) {
   fechaDoc();
   const v = document.createElement('div'); v.id = 'docv';
-  v.innerHTML = `<div class="dvb"><button class="btn sec" id="dvx">← Voltar</button><b>${esc(titulo)}</b><button class="btn" id="dvp">${IC.print} Imprimir / PDF</button></div><iframe title="${esc(titulo)}"></iframe>`;
+  v.innerHTML = `<div class="dvb"><button class="btn sec" id="dvx">← Voltar</button><b>${esc(titulo)}</b><button class="btn green" id="dvs">${IC.wa} Partilhar</button><button class="btn" id="dvp">${IC.print} ${usarPDF() ? 'PDF / Imprimir' : 'Imprimir / PDF'}</button></div><iframe title="${esc(titulo)}"></iframe>`;
   document.body.append(v); document.body.style.overflow = 'hidden';
   const fr = v.querySelector('iframe'); fr.srcdoc = html;
   $('#dvx', v).onclick = () => history.back();
-  $('#dvp', v).onclick = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('Não foi possível imprimir', 1); } };
+  const pdf = () => gerarPDF(html, titulo);
+  $('#dvs', v).onclick = pdf;
+  $('#dvp', v).onclick = () => { if (usarPDF()) return pdf(); try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { pdf(); } };
   history.pushState({ doc: 1 }, '');
 }
 function fechaDoc() { const v = document.getElementById('docv'); if (v) { v.remove(); document.body.style.overflow = ''; } }
@@ -1620,6 +1677,7 @@ V.geral = async (el) => {
   const top = [...ls].sort((a, b) => b.n - a.n).slice(0, 5);
   el.innerHTML = `<div class="print-h"><b>${esc(ev.nome)}</b> — Painel geral — ${dt(h)}</div>
   ${npd ? `<div class="alert" style="cursor:pointer" id="vp">📨 <b>${npd} pedido(s)</b> de inclusão/retirada à espera de resposta.</div>` : ''}
+  <a class="alert dsf" href="#/embarque">🚌 <b>Embarque</b>: escaneie os cartões QR ou marque pela lista na hora de subir nos autocarros.</a>
   <a class="alert dsf" href="#/investidura">🎖️ <b>Investidura · Dupla Liderança</b>: ${M ? 'veja e aprove os candidatos registados pelos regionais' : 'registe os candidatos da sua região'}.</a>
   ${s('rem_pend') ? `<div class="alert" style="cursor:pointer" id="vr">🚌 <b>${s('rem_pend')} reporte(s) de transporte</b> à espera de validação.</div>` : ''}
   <h1>${M ? 'Missão Sul de Luanda e Cabinda' : 'Região ' + esc(S.me.regiao?.nome || '')}</h1><p class="sub">${esc(ev.nome)}</p>
@@ -1645,7 +1703,7 @@ V.geral = async (el) => {
     : `<div class="acts" style="margin-top:0"><a class="btn sec" href="#/visao">Ver os ${ls.length} clubes</a></div>`}
   <h2>Clubes com mais acampantes</h2>
   <div class="list">${top.map((c, i) => `<div class="row" data-id="${c.id}"><span class="chk" style="border:0;font-weight:800">${i + 1}</span><div class="t"><b>${esc(c.nome)}</b><small>${esc(c.regiao)}</small></div><b>${c.n}</b></div>`).join('')}</div>
-  <div class="acts noprint"><button class="btn sec" onclick="print()">${IC.print} Imprimir / PDF</button></div>`;
+  <div class="acts noprint"><button class="btn sec" onclick="imprimirPagina()">${IC.print} Imprimir / PDF</button></div>`;
   el.querySelectorAll('[data-a]').forEach((r) => (r.onclick = () => verClubes('', r.dataset.a)));
   el.querySelectorAll('[data-r]').forEach((r) => (r.onclick = () => verClubes(r.dataset.r, '')));
   el.querySelectorAll('.row[data-id]').forEach((r) => (r.onclick = () => { S.clube = +r.dataset.id; st.set('cs_clube', S.clube); location.hash = '#/clube/painel'; }));
@@ -1852,3 +1910,112 @@ function mSenha(obrig) {
   });
 }
 iniciar();
+
+// ---- v5.15: transporte — polo de recolha, cartões QR e controlo de embarque ----
+const PARTIDA = '27/12/2026 às 04h00';
+const carregaJS = (src, g) => (window[g] ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Sem internet para carregar o leitor')); document.head.append(s); }));
+const qrSVG = (txt, px = 4) => { const q = qrcode(0, 'M'); q.addData(txt); q.make(); return q.createSvgTag({ cellSize: px, margin: 2, scalable: true }); };
+const SIM = (b) => (b === null ? '' : b ? '✅' : '❌');
+const estadoEmb = (x) => (x.embarcou ? '<span class="tag ok">🚌 Embarcou</span>' : x.falta.length ? `<span class="tag no">Falta: ${x.falta.map((k) => ({ transporte: 'transporte', ficha: 'ficha', autorizacao: 'autorização' })[k]).join(', ')}</span>` : '<span class="tag b">Pronto</span>');
+
+async function bannerTransporte(el) { // aviso no painel do director
+  let d; try { d = await api('GET', '/embarque/clube'); } catch { return; }
+  if (!d.polos.length) return;
+  const box = document.createElement('div');
+  box.innerHTML = `<div class="card emb-b"><b>🚌 Transporte · partida ${PARTIDA}</b>${d.polos.map((q) => `<div style="margin-top:6px">📍 Polo de recolha: <b>${esc(q.polo)}</b><br><small>${q.autocarros.map((a) => `${a.id} (${a.n})`).join(' · ')}</small><br><small>📞 ${esc(q.contactos || 'responsáveis a indicar')}</small></div>`).join('')}
+   <div class="acts" style="margin-top:8px"><button class="btn" id="eba">Ver onde vão os membros</button><button class="btn" id="ebq">Cartões QR</button></div></div>`;
+  el.prepend(box);
+  $('#eba', box).onclick = () => mMembrosAutocarro(d);
+  $('#ebq', box).onclick = () => cartoesQR(d);
+}
+function mMembrosAutocarro(d) {
+  const g = {}; for (const x of d.membros) (g[x.autocarro_id || 'Sem autocarro'] ||= []).push(x);
+  modal(`<h2>Onde vão os membros</h2><p class="sub">Toque num nome para mostrar o cartão QR no telemóvel.</p>${Object.entries(g).map(([k, L]) => `<h3 style="margin:12px 0 4px">${k === 'Sem autocarro' ? '⚠️ Sem autocarro (transporte não validado)' : '🚌 ' + esc(k) + ' · ' + esc(L[0].polo || '')}</h3><div class="list">${L.map((x) => `<div class="row" data-q="${x.id}"><div class="t"><b>${esc(x.nome)}</b><small>${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'} · transporte ${SIM(x.transporte)} · ficha ${SIM(x.ficha)}${x.autorizacao === null ? '' : ' · autorização ' + SIM(x.autorizacao)}</small></div>${estadoEmb(x)}</div>`).join('')}</div>`).join('')}<div class="acts"><button class="btn" id="fx">Fechar</button></div>`, (m) => {
+    $('#fx', m).onclick = fechar;
+    m.querySelectorAll('[data-q]').forEach((r) => (r.onclick = async () => { const x = d.membros.find((y) => y.id === +r.dataset.q); await carregaJS('/qrcode.min.js', 'qrcode');
+      modal(`<div style="text-align:center"><h2>${esc(x.nome)}</h2><p class="sub">${esc(x.clube)} · ${x.autocarro_id ? 'Autocarro ' + esc(x.autocarro_id) + ' · ' + esc(x.polo) : 'sem autocarro'}</p><div style="max-width:260px;margin:10px auto;background:#fff;padding:8px;border-radius:8px">${qrSVG(x.qr, 8)}</div><small class="sub">${esc(x.qr)}</small></div><div class="acts"><button class="btn" id="vt">Voltar</button></div>`, (mm) => ($('#vt', mm).onclick = () => mMembrosAutocarro(d))); }));
+  });
+}
+async function cartoesQR(d) {
+  await carregaJS('/qrcode.min.js', 'qrcode');
+  const L = d.membros.filter((x) => x.autocarro_id);
+  if (!L.length) return toast('Nenhum membro com autocarro atribuído.', 1);
+  janelaImpressao('Cartões de embarque', `<p>Recorte e entregue a cada membro. O regional escaneia o cartão na hora de subir no autocarro.</p><div class="cq">${L.map((x) => `<div class="c"><div class="q">${qrSVG(x.qr, 3)}</div><div><b>${esc(x.nome)}</b><br>${esc(x.clube)}<br><span class="bx">🚌 ${esc(x.autocarro_id)}</span><br><small>${esc(x.polo || '')}<br>Partida ${PARTIDA}</small></div></div>`).join('')}</div>`,
+    '.cq{display:grid;grid-template-columns:1fr 1fr;gap:6px}.c{border:1px dashed #888;border-radius:6px;padding:6px;display:flex;gap:8px;align-items:center;break-inside:avoid;font-size:11px}.q{width:96px;flex:none}.q svg{width:96px;height:96px}.bx{display:inline-block;background:#0B2A4A;color:#fff;border-radius:4px;padding:1px 6px;font-weight:bold;margin:2px 0}');
+}
+
+V.embarque = async (el) => {
+  const A = await api('GET', '/embarque/autocarros'), M = missao();
+  const n = A.reduce((s, a) => s + (a.n || 0), 0), e = A.reduce((s, a) => s + (a.embarcados || 0), 0);
+  const polos = {}; for (const a of A) (polos[a.polo] ||= []).push(a);
+  el.innerHTML = `<h1>🚌 Embarque</h1><p class="sub">Partida ${PARTIDA} · ${M ? 'todas as regiões' : 'Região ' + esc(S.me.regiao?.nome || '')}</p>
+  <div class="grid"><div class="card kpi green"><small>Embarcaram</small><b>${e}/${n}</b><i>${pct(e, n)}%</i></div><div class="card kpi"><small>Autocarros</small><b>${A.length}</b><i>${A.filter((a) => a.n && a.embarcados >= a.n).length} completos</i></div></div>
+  <div class="acts"><button class="btn green" id="esc">📷 Escanear QR</button><button class="btn" id="pq">🔎 Procurar nome</button><button class="btn" id="rf">↻ Actualizar</button></div>
+  ${Object.entries(polos).map(([p, L]) => `<h2>📍 ${esc(p)}</h2><p class="sub">📞 ${esc(L[0].contactos || 'responsáveis a indicar')}</p><div class="list">${L.map((a) => `<div class="row" data-a="${esc(a.id)}"><div class="t"><b>${esc(a.id)} · ${esc(a.transportadora)} ${esc(a.tipo)}${/sem porão/.test(a.tipo) ? ' ⚠️' : ''}</b><small>${a.lugares} lugares · ${a.embarcados || 0} de ${a.n} embarcaram</small>${barra('', pct(a.embarcados || 0, a.n))}</div></div>`).join('')}</div>`).join('') || '<div class="empty">Ainda não há autocarros carregados.</div>'}`;
+  $('#esc').onclick = escanear; $('#pq').onclick = mProcurarEmb; $('#rf').onclick = () => render();
+  el.querySelectorAll('[data-a]').forEach((r) => (r.onclick = () => mAutocarro(r.dataset.a)));
+};
+async function mAutocarro(id) {
+  const d = await api('GET', '/embarque/autocarro/' + encodeURIComponent(id)), a = d.autocarro, e = d.membros.filter((x) => x.embarcou).length;
+  modal(`<h2>🚌 ${esc(a.id)} · ${esc(a.polo)}</h2><p class="sub">${esc(a.transportadora)} ${esc(a.tipo)} · ${a.lugares} lugares · <b>${e} de ${d.membros.length}</b> embarcaram</p>
+   <input id="fq" placeholder="Filtrar nome ou clube…" style="margin:6px 0"><div class="list" id="ml">${d.membros.map((x) => `<div class="row" data-p="${x.id}" data-t="${esc(nrmE(x.nome + ' ' + x.clube))}"><div class="t"><b>${esc(x.nome)}</b><small>${esc(x.clube)} · ${x.categoria === 'Desbravador' ? 'DBV' : 'Dir.'}</small></div>${estadoEmb(x)}</div>`).join('')}</div>
+   <div class="acts"><button class="btn green" id="esc">📷 Escanear</button><button class="btn" id="fx">Fechar</button></div>`, (m) => {
+    $('#fx', m).onclick = () => { fechar(); render(); }; $('#esc', m).onclick = escanear;
+    $('#fq', m).oninput = (ev) => { const q = nrmE(ev.target.value); m.querySelectorAll('[data-p]').forEach((r) => (r.hidden = q && !r.dataset.t.includes(q))); };
+    m.querySelectorAll('[data-p]').forEach((r) => (r.onclick = () => mEmbarque(r.dataset.p, () => mAutocarro(id))));
+  });
+}
+const nrmE = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function mProcurarEmb() {
+  modal(`<h2>🔎 Procurar acampante</h2><input id="q" placeholder="Nome (mín. 2 letras)" autofocus><div class="list" id="rs" style="margin-top:8px"></div><div class="acts"><button class="btn" id="fx">Fechar</button></div>`, (m) => {
+    $('#fx', m).onclick = fechar; let t;
+    $('#q', m).oninput = (ev) => { clearTimeout(t); t = setTimeout(async () => { const L = await api('GET', '/embarque/procurar?q=' + encodeURIComponent(ev.target.value)).catch(() => []);
+      $('#rs', m).innerHTML = L.map((x) => `<div class="row" data-p="${x.id}"><div class="t"><b>${esc(x.nome)}</b><small>${esc(x.clube)} · ${esc(x.regiao)} · ${x.autocarro_id ? esc(x.autocarro_id) : 'sem autocarro'}</small></div>${estadoEmb(x)}</div>`).join('') || '<div class="empty">Sem resultados.</div>';
+      m.querySelectorAll('[data-p]').forEach((r) => (r.onclick = () => mEmbarque(r.dataset.p))); }, 300); };
+  });
+}
+async function escanear() {
+  if (!navigator.mediaDevices?.getUserMedia) return toast('Este telemóvel não permite usar a câmara aqui. Use "Procurar nome".', 1);
+  let det = null; if ('BarcodeDetector' in window) { try { det = new BarcodeDetector({ formats: ['qr_code'] }); } catch {} }
+  if (!det) { try { await carregaJS('/jsqr.min.js', 'jsQR'); } catch (e) { return toast(e.message, 1); } }
+  let fluxo, vivo = true;
+  modal(`<h2>📷 Aponte para o cartão</h2><div style="position:relative"><video id="vd" playsinline muted style="width:100%;border-radius:10px;background:#000"></video><div style="position:absolute;inset:18%;border:3px solid #F3C15B;border-radius:12px;pointer-events:none"></div></div><canvas id="cv" hidden></canvas><p class="sub" id="ms">A procurar código…</p><div class="acts"><button class="btn" id="mn">Procurar nome</button><button class="btn" id="fx">Fechar</button></div>`, (m) => {
+    const parar = () => { vivo = false; fluxo && fluxo.getTracks().forEach((t) => t.stop()); };
+    $('#fx', m).onclick = () => { parar(); fechar(); render(); }; $('#mn', m).onclick = () => { parar(); mProcurarEmb(); };
+    const v = $('#vd', m), cv = $('#cv', m), cx = cv.getContext('2d', { willReadFrequently: true });
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then((s) => { fluxo = s; v.srcObject = s; v.play(); loop(); }).catch(() => { $('#ms', m).textContent = 'Sem acesso à câmara. Autorize a câmara ou use "Procurar nome".'; });
+    async function loop() {
+      if (!vivo || $('#modal').hidden || !$('#vd')) { parar(); return; }
+      if (v.readyState >= 2) {
+        let txt = '';
+        try { if (det) { const r = await det.detect(v); txt = r[0]?.rawValue || ''; } else { cv.width = v.videoWidth; cv.height = v.videoHeight; cx.drawImage(v, 0, 0); const im = cx.getImageData(0, 0, cv.width, cv.height); txt = jsQR(im.data, im.width, im.height, { inversionAttempts: 'dontInvert' })?.data || ''; } } catch {}
+        if (txt) { parar(); if (navigator.vibrate) navigator.vibrate(80); return mEmbarque(txt.trim(), escanear); }
+      }
+      setTimeout(loop, 200);
+    }
+  });
+}
+const TS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Não sabe'];
+async function mEmbarque(cod, depois) {
+  let x; try { x = await api('GET', '/embarque/p/' + encodeURIComponent(cod)); } catch (e) { modal(`<h2>❌ ${esc(e.message)}</h2><div class="acts">${depois ? '<button class="btn green" id="nx">Tentar outra vez</button>' : ''}<button class="btn" id="fx">Fechar</button></div>`, (m) => { $('#fx', m).onclick = fechar; if ($('#nx', m)) $('#nx', m).onclick = depois; }); return; }
+  const ok = !x.falta.length, linha = (t, b, extra = '') => `<div class="row"><div class="t"><b>${t}</b>${extra}</div><span class="tag ${b ? 'ok' : 'no'}">${b ? '✅ Sim' : '❌ Não'}</span></div>`;
+  const precisaDocs = !x.ficha || x.autorizacao === false;
+  modal(`<div class="emb-h ${x.embarcou ? 'ja' : ok ? 'ok' : 'no'}"><b>${esc(x.nome)}</b><small>${esc(x.clube)} · ${esc(x.regiao)} · ${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</small></div>
+   ${x.outra_regiao ? '<div class="alert">⚠️ Esta pessoa é de outra região.</div>' : ''}
+   <p style="margin:8px 0">🚌 ${x.autocarro_id ? `Autocarro <b>${esc(x.autocarro_id)}</b> · ${esc(x.polo)}` : '<b>Sem autocarro atribuído</b>'}</p>
+   <div class="list">${linha('Transporte pago', x.transporte)}${linha('Ficha médica', x.ficha)}${x.autorizacao === null ? '' : linha('Autorização dos pais', x.autorizacao)}</div>
+   ${x.embarcou ? `<div class="alert ok" style="margin-top:8px">🚌 Já embarcou${x.em ? ' às ' + esc(x.em.slice(11, 16)) : ''}${x.por_nome ? ' · marcado por ' + esc(x.por_nome) : ''}.</div>` : ''}
+   ${!x.embarcou && !x.transporte ? '<div class="alert" style="margin-top:8px">❌ <b>Não pode embarcar:</b> o transporte não está pago e validado pela Missão.</div>' : ''}
+   ${!x.embarcou && x.transporte && precisaDocs ? `<form id="fd" class="card" style="margin-top:8px"><b>Completar antes de subir</b>
+     ${x.campos_ficha.map((c) => `<label>${esc(c.l)}</label>${c.k === 'tipo_sangue' ? `<select name="${c.k}"><option value="">—</option>${TS.map((t) => `<option>${t}</option>`).join('')}</select>` : `<input name="${c.k}" ${/tel/.test(c.k) ? 'inputmode="tel"' : ''} placeholder="${/alergias|medicacao|condicoes/.test(c.k) ? 'Escreva Nenhuma se não tiver' : ''}">`}`).join('')}
+     ${x.autorizacao === false ? '<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" name="aut" style="width:auto"> Recebi a autorização dos pais assinada</label>' : ''}
+     <button class="btn" style="margin-top:8px">Guardar documentos</button></form>` : ''}
+   ${!x.embarcou && ok && !x.autocarro_id ? `<label>Autocarro</label><select id="au">${x.autocarros.map((a) => `<option value="${esc(a.id)}">${esc(a.id)} · ${esc(a.polo)}</option>`).join('')}</select>` : ''}
+   <div class="acts">${!x.embarcou && ok ? '<button class="btn green" id="em">✅ Embarcou</button>' : ''}${x.embarcou ? '<button class="btn" id="dz">Desfazer embarque</button>' : ''}${depois ? '<button class="btn" id="nx">Próximo</button>' : ''}<button class="btn" id="fx">Fechar</button></div>`, (m) => {
+    $('#fx', m).onclick = () => { fechar(); render(); }; if ($('#nx', m)) $('#nx', m).onclick = depois;
+    if ($('#fd', m)) $('#fd', m).onsubmit = async (ev) => { ev.preventDefault(); const f = ev.target, dados = {}; for (const c of x.campos_ficha) dados[c.k] = f[c.k].value;
+      try { const r = await api('POST', `/embarque/p/${x.id}/docs`, { dados, autorizacao: f.aut?.checked ? 1 : 0 }); toast(r.faltam.length ? 'Guardado. Ainda falta: ' + r.faltam.join(', ') : 'Documentos guardados ✓', r.faltam.length); mEmbarque(x.id, depois); } catch (er) { toast(er.message, 1); } };
+    if ($('#em', m)) $('#em', m).onclick = async () => { try { const r = await api('POST', '/embarque/p/' + x.id, { autocarro_id: $('#au', m)?.value }); toast(r.ja ? 'Já tinha embarcado' : `Embarcou no ${r.autocarro_id} ✓`); if (depois) depois(); else { fechar(); render(); } } catch (er) { toast(er.message, 1); } };
+    if ($('#dz', m)) $('#dz', m).onclick = async () => { if (!confirm('Desfazer o embarque de ' + x.nome + '?')) return; try { await api('DELETE', '/embarque/p/' + x.id); toast('Embarque desfeito'); mEmbarque(x.id, depois); } catch (er) { toast(er.message, 1); } };
+  });
+}

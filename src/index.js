@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.14';
+const VERSAO = '5.15';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -806,6 +806,90 @@ ${ctx}`;
   }
 
   // ---- CASOS DE TRANSPORTE (só Missão): resolver pendentes e correcções sem SQL ----
+  if (p[0] === 'embarque') { // v5.15: polo de recolha, autocarros e controlo de embarque (QR ou lista)
+    const SAUDE = { Desbravador: ['enc_nome', 'enc_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes'], 'Direção': FICHA_OBRIG_DIR };
+    const ROT = { enc_nome: 'Nome do encarregado', enc_tel: 'Telefone do encarregado', emerg_nome: 'Contacto de emergência (nome)', emerg_tel: 'Contacto de emergência (telefone)', tipo_sangue: 'Tipo de sangue', alergias: 'Alergias', medicacao: 'Medicação', condicoes: 'Condições de saúde' };
+    const chk = async (id) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('campori26:' + id)))].slice(0, 3).map((b) => b.toString(16).padStart(2, '0')).join('');
+    const codigo = async (id) => `CMP-${id}-${await chk(id)}`;
+    const SEL = `SELECT p.id, p.nome, p.categoria, p.clube_id, COALESCE(p.transp_validado,0) transp, p.ficha_medica, p.autorizacao, COALESCE(p.desistiu,0) desistiu, c.nome clube, c.regiao_id, r.nome regiao,
+      e.autocarro_id, COALESCE(e.embarcou,0) embarcou, e.em, e.por_nome, a.polo, a.transportadora, a.tipo, a.lugares, a.contactos
+      FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id LEFT JOIN embarque e ON e.participante_id=p.id LEFT JOIN autocarros a ON a.id=e.autocarro_id`;
+    const falta = (x) => [...(x.transp ? [] : ['transporte']), ...(x.ficha_medica ? [] : ['ficha']), ...(x.categoria === 'Desbravador' && !x.autorizacao ? ['autorizacao'] : [])];
+    const leve = (x) => ({ id: x.id, nome: x.nome, categoria: x.categoria, clube: x.clube, regiao: x.regiao, autocarro_id: x.autocarro_id, polo: x.polo, transportadora: x.transportadora, tipo: x.tipo, embarcou: x.embarcou, em: x.em, por_nome: x.por_nome,
+      transporte: !!x.transp, ficha: !!x.ficha_medica, autorizacao: x.categoria === 'Desbravador' ? !!x.autorizacao : null, falta: falta(x), desistiu: x.desistiu });
+    // director: polo de recolha, autocarros dos membros e códigos QR
+    if (p[1] === 'clube' && M === 'GET') {
+      const cid = u.papel === 'director' ? u.clube_id : +url.searchParams.get('c');
+      if (!cid) throw new E('Clube em falta');
+      if (u.papel === 'regional' && !(await DB.prepare('SELECT 1 FROM clubes WHERE id=? AND regiao_id=?').bind(cid, u.regiao_id).first())) throw new E('Sem acesso a este clube', 403);
+      const ls = (await DB.prepare(SEL + ' WHERE p.clube_id=? AND COALESCE(p.desistiu,0)=0 ORDER BY e.autocarro_id IS NULL, e.autocarro_id, (p.categoria<>\'Desbravador\'), p.nome').bind(cid).all()).results;
+      const polos = {}; for (const x of ls) if (x.autocarro_id) { const k = x.polo; (polos[k] ||= { polo: k, contactos: x.contactos, autocarros: {} }).autocarros[x.autocarro_id] ||= { id: x.autocarro_id, transportadora: x.transportadora, tipo: x.tipo, lugares: x.lugares, n: 0 }; polos[k].autocarros[x.autocarro_id].n++; }
+      return json({ polos: Object.values(polos).map((q) => ({ ...q, autocarros: Object.values(q.autocarros) })), membros: await Promise.all(ls.map(async (x) => ({ ...leve(x), qr: await codigo(x.id) }))) });
+    }
+    if (!missao && u.papel !== 'regional') throw new E('Só os regionais e a Missão fazem o controlo de embarque', 403);
+    if (p[1] === 'autocarros' && M === 'GET') {
+      const w = missao ? '' : 'WHERE a.regiao=(SELECT nome FROM regioes WHERE id=' + +u.regiao_id + ')';
+      return json((await DB.prepare(`SELECT a.*, COUNT(p.id) n, SUM(COALESCE(e.embarcou,0)) embarcados FROM autocarros a LEFT JOIN embarque e ON e.autocarro_id=a.id LEFT JOIN participantes p ON p.id=e.participante_id AND COALESCE(p.desistiu,0)=0 ${w} GROUP BY a.id ORDER BY a.ordem`).all()).results);
+    }
+    if (p[1] === 'autocarro' && M === 'GET') {
+      const a = await DB.prepare('SELECT * FROM autocarros WHERE id=?').bind(p[2]).first();
+      if (!a) throw new E('Autocarro não encontrado', 404);
+      const ls = (await DB.prepare(SEL + " WHERE e.autocarro_id=? AND COALESCE(p.desistiu,0)=0 ORDER BY c.nome, (p.categoria<>'Desbravador'), p.nome").bind(a.id).all()).results;
+      return json({ autocarro: a, membros: ls.map(leve) });
+    }
+    if (p[1] === 'procurar' && M === 'GET') {
+      const q = String(url.searchParams.get('q') || '').trim();
+      if (q.length < 2) return json([]);
+      return json((await DB.prepare(SEL + ' WHERE p.nome LIKE ? AND COALESCE(p.desistiu,0)=0 ORDER BY p.nome LIMIT 30').bind('%' + q.replace(/[%_]/g, '') + '%').all()).results.map(leve));
+    }
+    if (p[1] === 'p') {
+      // aceita o código do cartão (CMP-id-xxxxxx) ou o id (quando se escolhe na lista)
+      const cod = String(decodeURIComponent(p[2] || '')).trim(), m = cod.match(/^CMP-(\d+)-([0-9a-f]{6})$/i);
+      const id = m ? +m[1] : /^\d+$/.test(cod) ? +cod : 0;
+      if (!id || (m && m[2].toLowerCase() !== await chk(id))) throw new E('Código QR inválido: não é um cartão do Campori.');
+      const x = await DB.prepare(SEL + ' WHERE p.id=?').bind(id).first();
+      if (!x) throw new E('Acampante não encontrado', 404);
+      const f = await DB.prepare('SELECT dados FROM fichas WHERE participante_id=?').bind(id).first(), d = JSON.parse(f?.dados || '{}');
+      const campos = x.ficha_medica ? [] : (SAUDE[x.categoria] || SAUDE['Direção']).filter((k) => !d[k]).map((k) => ({ k, l: ROT[k] || k }));
+      if (M === 'GET') {
+        const auto = missao ? (await DB.prepare('SELECT id, polo, transportadora, tipo, lugares, regiao FROM autocarros ORDER BY ordem').all()).results
+          : (await DB.prepare('SELECT id, polo, transportadora, tipo, lugares, regiao FROM autocarros WHERE regiao=? OR regiao=(SELECT nome FROM regioes WHERE id=?) ORDER BY ordem').bind(x.regiao, u.regiao_id).all()).results;
+        return json({ ...leve(x), campos_ficha: campos, outra_regiao: u.papel === 'regional' && x.regiao_id !== u.regiao_id, autocarros: auto });
+      }
+      if (x.desistiu) throw new E(x.nome + ' desistiu do Campori.');
+      // completar documentos na hora (o regional só escreve os campos em falta; nunca lê os dados de saúde)
+      if (p[3] === 'docs' && M === 'POST') {
+        const b = await body(), n = { ...d };
+        for (const c of campos) if (b.dados && String(b.dados[c.k] || '').trim()) n[c.k] = String(b.dados[c.k]).trim().slice(0, 300);
+        if (+b.autorizacao && x.categoria === 'Desbravador') n.autorizacao_entregue = 'Sim';
+        const saude = (SAUDE[x.categoria] || SAUDE['Direção']).every((k) => n[k]);
+        const obrig = x.categoria === 'Desbravador' ? FICHA_OBRIG_DBV : FICHA_OBRIG_DIR;
+        const completa = obrig.every((k) => n[k]) && (x.categoria !== 'Desbravador' || n.autorizacao_entregue === 'Sim') ? 1 : 0;
+        await DB.batch([
+          DB.prepare(`INSERT INTO fichas (participante_id,clube_id,dados,completa,atualizado_por) VALUES (?,?,?,?,?) ON CONFLICT(participante_id) DO UPDATE SET dados=excluded.dados, completa=excluded.completa, atualizado_por=excluded.atualizado_por, atualizado_em=datetime('now','+1 hour')`).bind(id, x.clube_id, JSON.stringify(n), completa, u.nome + ' (embarque)'),
+          DB.prepare('UPDATE participantes SET ficha_medica=?, autorizacao=? WHERE id=?').bind(saude || x.ficha_medica ? 1 : 0, n.autorizacao_entregue === 'Sim' ? 1 : x.autorizacao || 0, id)]);
+        req._log = { u, txt: 'completou documentos no embarque de ' + x.nome };
+        return json({ ok: true, ficha: !!(saude || x.ficha_medica), faltam: campos.filter((c) => !n[c.k]).map((c) => c.l) });
+      }
+      if (!p[3] && M === 'POST') {
+        if (x.embarcou) { req._log = null; return json({ ja: true, em: x.em, por_nome: x.por_nome, autocarro_id: x.autocarro_id }); }
+        if (SEM_TRANSPORTE.includes(x.regiao)) throw new E('A região ' + x.regiao + ' não usa estes autocarros.');
+        const fl = falta(x);
+        if (fl.length) throw new E('Não pode embarcar. Falta: ' + fl.map((k) => ({ transporte: 'transporte pago', ficha: 'ficha médica', autorizacao: 'autorização dos pais' })[k]).join(', ') + '.');
+        const b = await body(), aid = x.autocarro_id || String(b.autocarro_id || '');
+        if (!aid || !(await DB.prepare('SELECT 1 FROM autocarros WHERE id=?').bind(aid).first())) throw new E('Escolha o autocarro.');
+        await DB.prepare(`INSERT INTO embarque (participante_id,autocarro_id,embarcou,em,por_id,por_nome) VALUES (?,?,1,datetime('now','+1 hour'),?,?) ON CONFLICT(participante_id) DO UPDATE SET autocarro_id=excluded.autocarro_id, embarcou=1, em=excluded.em, por_id=excluded.por_id, por_nome=excluded.por_nome`).bind(id, aid, u.id, u.nome).run();
+        req._log = { u, txt: 'marcou o embarque de ' + x.nome + ' (' + aid + ')' };
+        return json({ ok: true, autocarro_id: aid });
+      }
+      if (!p[3] && M === 'DELETE') {
+        await DB.prepare("UPDATE embarque SET embarcou=0, em=NULL, por_id=NULL, por_nome=NULL WHERE participante_id=?").bind(id).run();
+        req._log = { u, txt: 'desfez o embarque de ' + x.nome };
+        return json({ ok: true });
+      }
+    }
+    throw new E('Pedido inválido');
+  }
   if (p[0] === 'investidura') { // candidatos à investidura em Dupla Liderança (registados pelos regionais, aprovados pela Missão)
     const ehReg = u.papel === 'regional' && !u.convidada;
     if (!missao && !ehReg) throw new E('Só a Missão e os regionais', 403);
