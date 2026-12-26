@@ -1,5 +1,5 @@
 // Campori — versão simples (Cloudflare Worker + D1)
-const VERSAO = '5.3.2';
+const VERSAO = '5.15';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const hoje = () => new Date(Date.now() + 3600e3).toISOString().slice(0, 10); // hora de Angola
@@ -78,7 +78,7 @@ async function metricas(DB, ids, coord = false) {
       SUM(COALESCE(desistiu,0)=0 AND pago_inscricao AND transp_validado AND ${EXTRA}) pagos_v,
       SUM(pago_inscricao * CASE WHEN categoria='Desbravador' THEN ? ELSE ? END + pago_transporte * ?) recebido,
       SUM(pago_inscricao * CASE WHEN categoria='Desbravador' THEN ? ELSE ? END + COALESCE(transp_validado,0) * ?) recebido_v,
-      SUM(pago_transporte) transp_rec, SUM(transp_remessa IS NOT NULL AND COALESCE(transp_validado,0)=0) transp_rep, SUM(COALESCE(transp_validado,0)) transp_val,
+      SUM(pago_transporte) transp_rec, SUM(transp_remessa IS NOT NULL AND COALESCE(transp_validado,0)=0) transp_rep, SUM(COALESCE(transp_validado,0)) transp_val, SUM(COALESCE(desistiu,0)=0 AND pago_transporte=1 AND transp_remessa IS NULL AND COALESCE(transp_validado,0)=0) transp_porrep,
       SUM(COALESCE(desistiu,0)=0 AND categoria='Desbravador' AND autorizacao=0) sem_aut, SUM(COALESCE(desistiu,0)=0 AND ficha_medica=0) sem_ficha
       FROM participantes p WHERE clube_id IN (${q}) GROUP BY clube_id`).bind(ev.taxa_dbv, ev.taxa_dir, ev.transporte, ev.taxa_dbv, ev.taxa_dir, ev.transporte, ...ids),
     DB.prepare(`SELECT c.id clube_id, COUNT(*) total, SUM(COALESCE(t.feita,0)) feitas,
@@ -94,7 +94,7 @@ async function metricas(DB, ids, coord = false) {
     DB.prepare(`SELECT clube_id, COALESCE(NULLIF(CASE WHEN instr(desist_motivo,' — ')>0 THEN substr(desist_motivo,1,instr(desist_motivo,' — ')-1) ELSE desist_motivo END,''),'Outro') motivo, COUNT(*) k FROM participantes WHERE desistiu=1 AND clube_id IN (${q}) GROUP BY clube_id, motivo`).bind(...ids),
   ]);
   const out = {};
-  for (const id of ids) out[id] = { desist: 0, vao_dbv: 0, vao_dir: 0, desist_m: {}, n: 0, dbv: 0, dir: 0, pagos: 0, pagos_v: 0, recebido: 0, recebido_v: 0, transp_rec: 0, transp_rep: 0, transp_val: 0, rem_pend: 0, sem_aut: 0, sem_ficha: 0, total: 0, feitas: 0, atrasadas: 0, devido_extra: 0, recebido_extra: 0, itens: 0, tem: 0, fichas: 0 };
+  for (const id of ids) out[id] = { desist: 0, vao_dbv: 0, vao_dir: 0, desist_m: {}, n: 0, dbv: 0, dir: 0, pagos: 0, pagos_v: 0, recebido: 0, recebido_v: 0, transp_rec: 0, transp_rep: 0, transp_val: 0, transp_porrep: 0, rem_pend: 0, sem_aut: 0, sem_ficha: 0, total: 0, feitas: 0, atrasadas: 0, devido_extra: 0, recebido_extra: 0, itens: 0, tem: 0, fichas: 0 };
   for (const r of [p, t, e1, e2, i1, i2, fc, rp].flatMap((x) => x.results)) for (const [k, v] of Object.entries(r)) out[r.clube_id][k] = v ?? 0;
   for (const r of dm.results) out[r.clube_id].desist_m[r.motivo] = r.k;
   for (const id of ids) {
@@ -118,12 +118,119 @@ async function metricas(DB, ids, coord = false) {
   return out;
 }
 
+// ===== registo de actividade (quem fez o quê e quando; nunca dados de saúde) =====
+const nomeP = async (DB, id) => ((await DB.prepare('SELECT nome FROM participantes WHERE id=?').bind(+id).first()) || {}).nome || '';
+const ETQ = { pago_inscricao: 'inscrição', pago_transporte: 'transporte', autorizacao: 'autorização', ficha_medica: 'ficha médica', desistiu: 'desistência' };
+async function registar(DB, L) {
+  const u = L.u; let txt = L.txt || '', cid = u.clube_id;
+  if (!txt) {
+    const p = L.p, M = L.M; let b = {}; try { b = await L.corpo.json(); } catch {}
+    if (p[0] === 'c') {
+      cid = +p[1]; const sec = p[2];
+      if (sec === 'participantes' && p[3] && M === 'PUT') {
+        const n = await nomeP(DB, p[3]), k = Object.keys(b);
+        if (k.includes('desistiu')) txt = b.desistiu ? `marcou a desistência de ${n}` : `anulou a desistência de ${n}`;
+        else if (k.length === 1 && ETQ[k[0]]) txt = `${b[k[0]] ? 'marcou' : 'desmarcou'} ${ETQ[k[0]]} de ${n}`;
+        else if (k.length === 1 && k[0].startsWith('c_')) txt = `${b[k[0]] ? 'marcou' : 'desmarcou'} uma contribuição de ${n}`;
+        else txt = `actualizou os dados de ${n}`;
+      } else if (sec === 'participantes' && M === 'DELETE') txt = 'retirou um acampante';
+      else if (sec === 'fichas') txt = `actualizou a ficha de ${await nomeP(DB, p[3])}`;
+      else if (sec === 'remessas') txt = 'reportou o transporte à Missão';
+      else if (sec === 'pedidos') txt = 'fez um pedido à Missão';
+      else if (sec === 'envios') txt = 'enviou mensagem aos pais';
+      else if (sec === 'tarefas') txt = 'actualizou a checklist';
+      else if (sec === 'itens') txt = 'actualizou o material';
+      else if (sec === 'contribuicoes') txt = 'alterou as contribuições do clube';
+      else if (sec === 'importar') txt = 'importou acampantes';
+      else txt = `alterou ${sec || 'o clube'}`;
+    } else if (p[0] === 'me') txt = 'trocou a senha';
+    else if (p[0] === 'remessas') txt = 'tratou um reporte de transporte';
+    else if (p[0] === 'pedidos') txt = 'respondeu a um pedido';
+    else if (p[0] === 'contas') txt = 'geriu acessos';
+    else if (p[0] === 'avisos') txt = 'publicou ou leu um aviso';
+    else txt = `fez uma alteração (${p[0]})`;
+  }
+  const cl = cid ? await DB.prepare('SELECT nome FROM clubes WHERE id=?').bind(cid).first() : null;
+  await DB.batch([DB.prepare('INSERT INTO actividade (user_id,user_nome,papel,clube_id,clube_nome,accao) VALUES (?,?,?,?,?,?)').bind(u.id, u.nome, u.papel, cid || null, cl?.nome || '', txt.slice(0, 200)),
+    DB.prepare("DELETE FROM actividade WHERE em < datetime('now','-60 days')")]);
+}
+
+// Fecho do sistema para clubes e regionais (comunicado de 14/12): quarta 16/12 às 17h30 de Luanda = 16:30 UTC
+const FECHO = '2026-12-16T16:30:00Z';
+// ---- Desafio entre Missões: cada região indica participantes para a sua prova ----
+const DESAFIO_FIM = '2026-12-18T22:59:00Z'; // sexta 18/12, 23h59 (Luanda)
+const desafioFechou = (env) => Date.now() >= Date.parse((env && env.DESAFIO_FIM) || DESAFIO_FIM);
+const PROVAS = [
+  { id: 'ps_m', nome: 'Primeiros socorros – meninos', regiao: 'Belas', vagas: 6, sexo: 'M' },
+  { id: 'ps_f', nome: 'Primeiros socorros – meninas', regiao: 'Belas', vagas: 6, sexo: 'F' },
+  { id: 'ps_l', nome: 'Primeiros socorros – líderes (saúde)', regiao: 'Belas', vagas: 4, lider: 1, obs: 'Formação / experiência em saúde' },
+  { id: 'ponte_humana', nome: 'Ponte móvel humana', regiao: 'Zango e Icolo e Bengo', vagas: 44 },
+  { id: 'vestindo', nome: 'Vestindo o Desbravador', regiao: 'Kilamba', vagas: 8 },
+  { id: 'nos', nome: 'Corrida de nós', regiao: 'Kilamba Kiaxi B', vagas: 48 },
+  { id: 'cabo', nome: 'Cabo quebrado', regiao: 'Viana Sul', vagas: 32 },
+  { id: 'barril', nome: 'Barril furado', regiao: 'Talatona Norte', vagas: 32 },
+  { id: 'montar_ponte', nome: 'Montando a ponte', regiao: 'Talatona Sul', vagas: 16 },
+  { id: 'quebra', nome: 'Quebra-cabeça', regiao: 'Samba e Maianga', vagas: 32 },
+  { id: 'orat_kkb', nome: 'Oratória (28 de Agosto)', regiao: 'Kilamba Kiaxi B', vagas: 2, titulo: 'Título do sermão', foto: 1 },
+  { id: 'orat_cab', nome: 'Oratória', regiao: 'Cabinda', vagas: 2, titulo: 'Título do sermão', foto: 1 },
+  { id: 'musica', nome: 'Música (escrever uma música ligada ao tema)', regiao: 'Viana Centro', vagas: 12, titulo: 'Título da música', grupo: 1, foto: 1 },
+  { id: 'poesia', nome: 'Poesia (12 a 13 versos, gravar e enviar antes)', regiao: 'Kilamba Kiaxi A', vagas: 4, titulo: 'Título da poesia', foto: 1 },
+  // provas de clubes: vagas para a MSC toda; qualquer regional indica um clube da sua região, por ordem de chegada
+  { id: 'ordem_unida', nome: 'Ordem unida', regiao: null, vagas: 2, clube: 1 },
+  { id: 'machadinha', nome: 'Machadinha', regiao: null, vagas: 1, clube: 1 },
+  { id: 'quadro_nos', nome: 'Quadro de nós', regiao: null, vagas: 1, clube: 1 },
+];
+// Missões convidadas: as mesmas provas e as mesmas vagas da MSC, mas os dados são escritos à mão
+const MISSOES = { msc: 'MSC · Missão Sul de Luanda e Cabinda', norte: 'Missão Norte', leste: 'Missão Leste', nordeste: 'Missão Nordeste' };
+const PROVAS_CONV = [...PROVAS.filter((x) => !x.id.startsWith('orat_')).map((x) => ({ ...x, regiao: null, regiao_id: null })),
+  { id: 'oratoria', nome: 'Oratória (pequeno sermão ligado ao tema)', regiao: null, regiao_id: null, vagas: 4, titulo: 'Título do sermão', foto: 1 }];
+const SEM_TRANSPORTE = ['Cabinda']; // Cabinda vai toda: a Missão leva-os, mesmo sem transporte validado
+// vagas do Desafio para o regional / director, calculadas na hora (popup em tempo real)
+async function vagasDesafio(DB, u) {
+  if (u.convidada || !u.regiao_id || !['regional', 'director'].includes(u.papel)) return null;
+  const rg = await DB.prepare('SELECT nome FROM regioes WHERE id=?').bind(u.regiao_id).first(); if (!rg) return null;
+  const n = Object.fromEntries((await DB.prepare("SELECT prova, COUNT(*) n FROM desafio WHERE missao='msc' GROUP BY prova").all()).results.map((x) => [x.prova, x.n]));
+  const L = PROVAS.filter((x) => (x.regiao === rg.nome && !(u.papel === 'director' && x.lider)) || (x.clube && u.papel === 'regional'))
+    .map((x) => ({ nome: x.nome, vagas: x.vagas, n: n[x.id] || 0, clube: x.clube ? 1 : 0 }));
+  return { provas: L, livres: L.reduce((a, x) => a + Math.max(0, x.vagas - x.n), 0) };
+}
+// no prazo, as regiões com vagas por preencher recebem um aviso para os directores
+async function avisarDesafio(DB) {
+  if (await DB.prepare("SELECT 1 FROM desafio_info WHERE prova='_aviso'").first()) return;
+  await DB.prepare("INSERT OR IGNORE INTO desafio_info (prova, titulo) VALUES ('_aviso', datetime('now'))").run();
+  const rg = (await DB.prepare('SELECT id, nome FROM regioes').all()).results;
+  const n = Object.fromEntries((await DB.prepare("SELECT prova, COUNT(*) n FROM desafio WHERE missao='msc' GROUP BY prova").all()).results.map((x) => [x.prova, x.n]));
+  for (const r of rg) {
+    const falta = PROVAS.filter((x) => x.regiao === r.nome && !x.lider && !x.clube && (n[x.id] || 0) < x.vagas);
+    if (!falta.length) continue;
+    const txt = falta.map((x) => `• ${x.nome}: ${x.vagas - (n[x.id] || 0)} vaga(s)`).join('\n');
+    await DB.prepare("INSERT INTO avisos (autor_nome, alvo, regiao_id, titulo, texto) VALUES ('Coordenação MSC','regiao',?,?,?)")
+      .bind(r.id, '🏆 Desafio entre Missões: há vagas para o seu clube', `A região não preencheu todas as vagas da sua prova. Os directores podem agora indicar desbravadores do seu clube (com transporte confirmado), por ordem de chegada:\n${txt}\n\nNa app: Mais → Desafio entre Missões.`).run();
+
+  }
+}
+const fechado = (env) => Date.now() >= Date.parse((env && env.FECHO) || FECHO);
+// no fecho, os reportes de transporte ainda por validar são recusados e as pessoas voltam ao clube como "recolhido"
+const NOTA_FECHO = 'Recusado automaticamente: o prazo terminou a 16/12 às 17h30.';
+async function fecharPendentes(DB) {
+  await DB.batch([DB.prepare("UPDATE participantes SET transp_remessa=NULL WHERE COALESCE(transp_validado,0)=0 AND transp_remessa IN (SELECT id FROM remessas WHERE estado='pendente')"),
+    DB.prepare("UPDATE remessas SET estado='recusada', nota=?, validado_por='Sistema (fecho)', validado_em=datetime('now') WHERE estado='pendente'").bind(NOTA_FECHO)]);
+}
+
 async function criarConta(DB, b) {
   const email = mail(b.email), t = tel(b.telefone);
   if (!b.nome) throw new E('Indique o nome');
   if (!email && !t) throw new E('Indique telefone ou e-mail');
   if (t && !/^9\d{8}$/.test(t)) throw new E('Telefone inválido (9 dígitos, começa por 9)');
   const senha = b.senha || rnd(3), salt = rnd(16);
+  // conta desactivada (ou do mesmo clube) com o mesmo telefone/e-mail: reaproveita-a em vez de dar erro
+  const velha = await DB.prepare('SELECT id, ativo, clube_id FROM utilizadores WHERE (telefone=? AND ? IS NOT NULL) OR (email=? AND ? IS NOT NULL)').bind(t, t, email, email).first();
+  if (velha && (!velha.ativo || (b.clube_id && velha.clube_id === +b.clube_id))) {
+    await DB.batch([DB.prepare('UPDATE utilizadores SET nome=?, senha_hash=?, salt=?, papel=?, regiao_id=?, clube_id=?, trocar_senha=?, funcao=?, ativo=1 WHERE id=?')
+      .bind(b.nome.trim(), await hash(senha, salt), salt, b.papel, b.regiao_id || null, b.clube_id || null, b.trocar ?? 1, b.funcao === 'secretario' ? 'secretario' : 'director', velha.id),
+      DB.prepare('DELETE FROM sessoes WHERE user_id=?').bind(velha.id)]);
+    return { login: email || t, senha };
+  }
   try {
     await DB.prepare('INSERT INTO utilizadores (nome,email,telefone,senha_hash,salt,papel,regiao_id,clube_id,trocar_senha,funcao) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .bind(b.nome.trim(), email, t, await hash(senha, salt), salt, b.papel, b.regiao_id || null, b.clube_id || null, b.trocar ?? 1, b.funcao === 'secretario' ? 'secretario' : 'director').run();
@@ -188,10 +295,16 @@ NOTA: quem desistiu continua inscrito (sem reembolso da inscrição) mas não va
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
-    try { return await api(req, env.DB, url, env); }
+    try {
+      if (fechado(env) && !globalThis.__fechoFeito) { await fecharPendentes(env.DB); globalThis.__fechoFeito = true; }
+      if (desafioFechou(env) && !globalThis.__dsfFeito) { await avisarDesafio(env.DB).catch(() => {}); globalThis.__dsfFeito = true; }
+      const res = await api(req, env.DB, url, env);
+      if (req._log && res.ok) { const t = registar(env.DB, req._log).catch(() => {}); ctx?.waitUntil ? ctx.waitUntil(t) : await t; }
+      return res;
+    }
     catch (e) { return json({ erro: e instanceof E ? e.message : 'Erro interno: ' + e.message }, e.s || 500); }
   },
 };
@@ -207,12 +320,34 @@ async function api(req, DB, url, env = {}) {
     await criarConta(DB, { ...(await body()), papel: 'missao', trocar: 0 });
     return json({ ok: true });
   }
+  // ---- auto-registo de REGIONAIS (público, com código; a conta só funciona depois de a Missão aceitar) ----
+  if (p[0] === 'registo') {
+    const ev = await DB.prepare('SELECT codigo_registo FROM evento WHERE id=1').first();
+    const cod = String(url.searchParams.get('c') || '').trim();
+    const b = M === 'POST' ? await body() : {};
+    if (!ev?.codigo_registo || (M === 'GET' ? cod : String(b.c || '').trim()) !== ev.codigo_registo) throw new E('Link de registo inválido ou expirado. Peça o link actual à Coordenação.', 403);
+    if (M === 'GET') return json({ regioes: (await DB.prepare('SELECT id, nome FROM regioes ORDER BY nome').all()).results });
+    const t = tel(b.telefone), nome = String(b.nome || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (nome.length < 5) throw new E('Escreva o nome completo');
+    if (!/^9\d{8}$/.test(t || '')) throw new E('Telefone inválido (9 dígitos, começa por 9)');
+    if (String(b.senha || '').length < 6) throw new E('A senha precisa de pelo menos 6 caracteres');
+    const rg = await DB.prepare('SELECT id FROM regioes WHERE id=?').bind(+b.regiao_id).first();
+    if (!rg) throw new E('Escolha a região');
+    const fn = b.funcao === 'vice' ? 'vice' : 'regional', salt = rnd(16), h = await hash(String(b.senha), salt);
+    const ja = await DB.prepare('SELECT id, ativo, pendente FROM utilizadores WHERE telefone=?').bind(t).first();
+    if (ja && ja.ativo) throw new E('Já existe uma conta activa com este telefone. Entre com ele ou peça ajuda à Coordenação.');
+    if (ja) await DB.prepare("UPDATE utilizadores SET nome=?, senha_hash=?, salt=?, papel='regional', regiao_id=?, clube_id=NULL, funcao=?, trocar_senha=0, ativo=0, pendente=1, pedido_em=datetime('now') WHERE id=?").bind(nome, h, salt, rg.id, fn, ja.id).run();
+    else await DB.prepare("INSERT INTO utilizadores (nome,telefone,senha_hash,salt,papel,regiao_id,funcao,trocar_senha,ativo,pendente,pedido_em) VALUES (?,?,?,?,'regional',?,?,0,0,1,datetime('now'))").bind(nome, t, h, salt, rg.id, fn).run();
+    return json({ ok: true });
+  }
   if (p[0] === 'login' && M === 'POST') {
     const b = await body();
     const u = await DB.prepare('SELECT * FROM utilizadores WHERE (email=? OR telefone=?) AND ativo=1').bind(mail(b.login), tel(b.login)).first();
+    if (!u) { const pd = await DB.prepare('SELECT pendente FROM utilizadores WHERE telefone=? AND pendente=1').bind(tel(b.login)).first(); if (pd) throw new E('O seu pedido de acesso ainda aguarda a aprovação da Coordenação.', 401); }
     if (!u || (await hash(b.senha || '', u.salt)) !== u.senha_hash) { await new Promise((r) => setTimeout(r, 600)); throw new E('Login ou senha incorrectos', 401); }
     const token = rnd(32);
     await DB.prepare("INSERT INTO sessoes VALUES (?,?,datetime('now','+30 days'))").bind(token, u.id).run();
+    req._log = { u, txt: 'entrou na app' };
     return json({ token });
   }
 
@@ -220,13 +355,154 @@ async function api(req, DB, url, env = {}) {
   const u = tk && await DB.prepare(`SELECT u.* FROM sessoes s JOIN utilizadores u ON u.id=s.user_id WHERE s.token=? AND s.expira>datetime('now') AND u.ativo=1`).bind(tk).first();
   if (!u) throw new E('Sessão expirada. Entre novamente.', 401);
   const missao = u.papel === 'missao';
+  if (u.convidada && !['me', 'desafio', 'logout'].includes(p[0])) { if (p[0] === 'clubes') return json([]); throw new E('Esta conta só tem acesso ao Desafio entre Missões', 403); }
+  if (!u.visto_em || Date.now() - Date.parse(u.visto_em.replace(' ', 'T') + 'Z') > 300000) await DB.prepare("UPDATE utilizadores SET visto_em=datetime('now') WHERE id=?").bind(u.id).run().catch(() => {});
+  if (M !== 'GET' && !['logout', 'ia'].includes(p[0])) req._log = { u, p, M, corpo: req.clone() };
+  if (p[0] === 'ia' && M === 'POST') req._log = { u, txt: 'usou o assistente' };
+  if (p[0] === 'registos') {
+    if (!missao) throw new E('Só a Missão', 403);
+    if (M === 'GET') {
+      const ev = await DB.prepare('SELECT codigo_registo FROM evento WHERE id=1').first();
+      return json({ codigo: ev?.codigo_registo || '', pedidos: (await DB.prepare("SELECT u.id, u.nome, u.telefone, u.funcao, u.pedido_em, r.nome regiao FROM utilizadores u LEFT JOIN regioes r ON r.id=u.regiao_id WHERE u.pendente=1 ORDER BY u.pedido_em").all()).results });
+    }
+    if (M === 'POST' && p[1] === 'codigo') { const c = 'MSC' + rnd(3).toUpperCase(); await DB.prepare('UPDATE evento SET codigo_registo=? WHERE id=1').bind(c).run(); return json({ codigo: c }); }
+    if (M === 'POST' && p[1]) {
+      const b = await body(), a = await DB.prepare('SELECT * FROM utilizadores WHERE id=? AND pendente=1').bind(+p[1]).first();
+      if (!a) throw new E('Pedido não encontrado (já foi tratado?)', 404);
+      if (b.aceitar) await DB.prepare('UPDATE utilizadores SET ativo=1, pendente=0 WHERE id=?').bind(a.id).run();
+      else await DB.prepare('DELETE FROM utilizadores WHERE id=? AND pendente=1 AND ativo=0').bind(a.id).run();
+      req._log = { u, txt: `${b.aceitar ? 'aceitou' : 'recusou'} o registo de ${a.nome} (regional)` };
+      return json({ ok: true, nome: a.nome, telefone: a.telefone });
+    }
+  }
+  if (p[0] === 'actividade' && M === 'GET') {
+    if (!missao) throw new E('Só a Missão', 403);
+    const [us, ac] = await Promise.all([
+      DB.prepare(`SELECT u.id, u.nome, u.papel, u.telefone, u.visto_em, u.trocar_senha, c.nome clube, r.nome regiao,
+        (SELECT COUNT(*) FROM actividade a WHERE a.user_id=u.id AND a.em >= datetime('now','start of day')) hoje
+        FROM utilizadores u LEFT JOIN clubes c ON c.id=u.clube_id LEFT JOIN regioes r ON r.id=u.regiao_id WHERE u.ativo=1 AND u.papel IN ('director','regional') ORDER BY u.visto_em DESC`).all(),
+      DB.prepare('SELECT * FROM actividade ORDER BY id DESC LIMIT ?').bind(Math.min(+url.searchParams.get('n') || 150, 2000)).all()]);
+    return json({ agora: new Date().toISOString().slice(0, 19).replace('T', ' '), utilizadores: us.results, accoes: ac.results });
+  }
+
+  if (p[0] === 'desafio') {
+    const fechou = desafioFechou(env);
+    if (fechou) await avisarDesafio(DB).catch(() => {});
+    const rg = (await DB.prepare('SELECT id, nome FROM regioes').all()).results, rid = Object.fromEntries(rg.map((r) => [r.nome, r.id]));
+    const minhaReg = u.regiao_id, conv = u.convidada || null, ehReg = u.papel === 'regional' && !conv, ehDir = u.papel === 'director';
+    const qm = (x) => (missao ? (MISSOES[x] ? x : 'msc') : conv || 'msc'); // missão da lista pedida
+    const provasDe = (m) => (m === 'msc' ? PROVAS.map((x) => ({ ...x, regiao_id: x.regiao ? rid[x.regiao] : null })) : PROVAS_CONV);
+    const prova = (m, id) => { const x = provasDe(m).find((y) => y.id === id); if (!x) throw new E('Prova inválida'); return x; };
+    // quem pode indicar nesta prova agora
+    const pode = (x, m) => missao || (conv && m === conv) || (m === 'msc' && !conv && ((ehReg && (x.clube || x.regiao_id === minhaReg)) || (ehDir && fechou && x.regiao_id === minhaReg && !x.lider && !x.clube)));
+    const infoK = (m, id) => (m === 'msc' ? id : m + ':' + id);
+    const linha = (id) => DB.prepare('SELECT * FROM desafio WHERE id=?').bind(id).first();
+    const podeMexer = async (d) => {
+      const x = prova(d.missao, d.prova);
+      if (missao || (conv && d.missao === conv)) return x;
+      if (d.missao === 'msc' && ehReg) {
+        if (x.clube) { const c = await DB.prepare('SELECT regiao_id FROM clubes WHERE id=?').bind(d.clube_id).first(); if (c && c.regiao_id === minhaReg) return x; }
+        else if (x.regiao_id === minhaReg) return x;
+      }
+      if (ehDir && d.por_id === u.id) return x;
+      throw new E('Sem permissão', 403);
+    };
+    if (M === 'GET' && !p[1]) {
+      const m = qm(url.searchParams.get('m'));
+      const ls = provasDe(m).filter((x) => missao || conv || x.clube || x.regiao_id === minhaReg);
+      const ins = (await DB.prepare(`SELECT d.id, d.prova, d.sexo, d.obs, d.por_nome, d.por_id, d.em, d.idade, COALESCE(pa.nome, c2.nome, d.nome) nome, COALESCE(c.nome, d.clube_nome) clube, c.id clube_id,
+        pa.nascimento, r2.nome regiao, EXISTS(SELECT 1 FROM desafio_foto f WHERE f.id=d.id) foto
+        FROM desafio d LEFT JOIN participantes pa ON pa.id=d.participante_id LEFT JOIN clubes c ON c.id=pa.clube_id LEFT JOIN clubes c2 ON c2.id=d.clube_id LEFT JOIN regioes r2 ON r2.id=c2.regiao_id
+        WHERE d.missao=? ORDER BY d.id`).bind(m).all()).results;
+      const info = Object.fromEntries((await DB.prepare('SELECT * FROM desafio_info').all()).results.map((x) => [x.prova, x]));
+      return json({ m, missao_nome: MISSOES[m], missoes: missao ? MISSOES : null, fim: (env && env.DESAFIO_FIM) || DESAFIO_FIM, fechou,
+        provas: ls.map((x) => ({ ...x, pode: pode(x, m), info: info[infoK(m, x.id)] || {}, inscritos: ins.filter((i) => i.prova === x.id) })) });
+    }
+    if (M === 'GET' && p[1] === 'vagas') return json((await vagasDesafio(DB, u)) || { provas: [], livres: 0 });
+    if (M === 'GET' && p[1] === 'elegiveis') {
+      const x = prova('msc', url.searchParams.get('prova'));
+      if (conv || !pode(x, 'msc')) throw new E('Sem permissão para esta prova', 403);
+      if (x.clube) return json((await DB.prepare(`SELECT c.id, c.nome, r.nome regiao FROM clubes c JOIN regioes r ON r.id=c.regiao_id WHERE ${missao ? '1=1' : 'c.regiao_id=' + (+minhaReg)}
+        AND c.id NOT IN (SELECT clube_id FROM desafio WHERE missao='msc' AND prova=? AND clube_id IS NOT NULL) ORDER BY r.nome, c.nome`).bind(x.id).all()).results);
+      const semT = SEM_TRANSPORTE.includes(x.regiao);
+      return json((await DB.prepare(`SELECT pa.id, pa.nome, pa.categoria, pa.nascimento, c.nome clube, json_extract(f.dados,'$.sexo') sexo
+        FROM participantes pa JOIN clubes c ON c.id=pa.clube_id LEFT JOIN fichas f ON f.participante_id=pa.id
+        WHERE c.regiao_id=? AND COALESCE(pa.desistiu,0)=0 AND pa.categoria=? ${semT ? '' : 'AND COALESCE(pa.transp_validado,0)=1'} ${ehDir ? 'AND pa.clube_id=' + (+u.clube_id) : ''}
+        AND pa.id NOT IN (SELECT participante_id FROM desafio WHERE participante_id IS NOT NULL) ORDER BY c.nome, pa.nome`).bind(x.regiao_id, x.lider ? 'Direção' : 'Desbravador').all()).results);
+    }
+    if (M === 'POST' && p[1] === 'info') {
+      const b = await body(), m = qm(b.m), x = prova(m, b.prova);
+      if (!pode(x, m)) throw new E('Sem permissão para esta prova', 403);
+      await DB.prepare('INSERT INTO desafio_info (prova, titulo, grupo) VALUES (?,?,?) ON CONFLICT(prova) DO UPDATE SET titulo=excluded.titulo, grupo=excluded.grupo')
+        .bind(infoK(m, x.id), String(b.titulo || '').trim().slice(0, 150), String(b.grupo || '').trim().slice(0, 100)).run();
+      return json({ ok: true });
+    }
+    if (p[1] && p[2] === 'foto') {
+      const d = await linha(+p[1]); if (!d) throw new E('Não encontrado', 404);
+      if (M === 'GET') { if (!(missao || (conv ? d.missao === conv : d.missao === 'msc'))) throw new E('Sem permissão', 403); const f = await DB.prepare('SELECT img FROM desafio_foto WHERE id=?').bind(d.id).first(); return json({ img: f?.img || null }); }
+      const x = await podeMexer(d);
+      if (!x.foto) throw new E('Esta prova não leva foto');
+      const img = String((await body()).img || '');
+      if (!img.startsWith('data:image/jpeg;base64,') || img.length > 400000) throw new E('Foto inválida ou grande demais');
+      await DB.prepare('INSERT OR REPLACE INTO desafio_foto (id, img) VALUES (?,?)').bind(d.id, img).run();
+      return json({ ok: true });
+    }
+    if (M === 'POST' && !p[1]) {
+      const b = await body(), m = qm(b.m), x = prova(m, b.prova);
+      if (!pode(x, m)) throw new E(ehDir && !fechou ? 'Até sexta-feira 18/12 (23h59) quem indica é o regional. Depois, se sobrarem vagas, os directores podem indicar.' : 'Sem permissão para esta prova', 403);
+      const n = (await DB.prepare('SELECT COUNT(*) n FROM desafio WHERE missao=? AND prova=?').bind(m, x.id).first()).n;
+      if (n >= x.vagas) throw new E(`As ${x.vagas} vagas desta prova já estão preenchidas`);
+      const T = (v, k) => String(v || '').trim().replace(/\s+/g, ' ').slice(0, k);
+      const ins = (cols, vals) => DB.prepare(`INSERT INTO desafio (missao, prova, ${cols.join(',')}, por_id, por_nome, por_papel) VALUES (?,?,${cols.map(() => '?').join(',')},?,?,?)`).bind(m, x.id, ...vals, u.id, u.nome, conv ? 'convidada' : u.papel).run();
+      let r;
+      if (m !== 'msc') { // Missões convidadas: escrevem os dados à mão
+        if (x.clube) { const cn = T(b.clube_nome, 100); if (cn.length < 3) throw new E('Escreva o nome do clube'); r = await ins(['nome', 'clube_nome'], [cn, cn]); }
+        else {
+          const nome = T(b.nome, 120); if (nome.length < 5) throw new E('Escreva o nome completo');
+          const sexo = x.sexo || (['M', 'F'].includes(b.sexo) ? b.sexo : null); if (!sexo && !x.lider) throw new E('Indique o género');
+          const idade = +b.idade || null; if (idade && (idade < 5 || idade > 99)) throw new E('Idade inválida');
+          r = await ins(['nome', 'clube_nome', 'idade', 'sexo', 'obs'], [nome, T(b.clube_nome, 100) || null, idade, sexo, T(b.obs, 200) || null]);
+        }
+        return json({ ok: true, id: r.meta.last_row_id });
+      }
+      if (x.clube) {
+        const c = await DB.prepare('SELECT id, nome, regiao_id FROM clubes WHERE id=?').bind(+b.clube_id).first();
+        if (!c) throw new E('Escolha o clube');
+        if (!missao && c.regiao_id !== minhaReg) throw new E('Só pode indicar clubes da sua região');
+        if (await DB.prepare("SELECT 1 FROM desafio WHERE missao='msc' AND prova=? AND clube_id=?").bind(x.id, c.id).first()) throw new E('Este clube já está nesta prova');
+        r = await ins(['clube_id'], [c.id]);
+        req._log && (req._log.txt = `indicou o clube ${c.nome} para o Desafio (${x.nome})`);
+        return json({ ok: true, id: r.meta.last_row_id });
+      }
+      const pa = await DB.prepare('SELECT pa.*, c.regiao_id FROM participantes pa JOIN clubes c ON c.id=pa.clube_id WHERE pa.id=?').bind(+b.participante_id).first();
+      if (!pa || pa.regiao_id !== x.regiao_id) throw new E('Esta pessoa não é desta região');
+      if (ehDir && pa.clube_id !== u.clube_id) throw new E('Só pode indicar desbravadores do seu clube');
+      if (pa.desistiu) throw new E('Esta pessoa desistiu');
+      if (pa.categoria !== (x.lider ? 'Direção' : 'Desbravador')) throw new E(x.lider ? 'Esta prova é para membros da direcção' : 'Esta prova é só para desbravadores');
+      if (!SEM_TRANSPORTE.includes(x.regiao) && !pa.transp_validado) throw new E('Só desbravadores com transporte confirmado pela Missão');
+      const sexo = x.sexo || (['M', 'F'].includes(b.sexo) ? b.sexo : null);
+      if (!sexo && !x.lider) throw new E('Indique o género');
+      const ja = await DB.prepare('SELECT prova FROM desafio WHERE participante_id=?').bind(pa.id).first();
+      if (ja) throw new E(`${pa.nome} já está inscrito(a) em: ${PROVAS.find((y) => y.id === ja.prova)?.nome || ja.prova}`);
+      r = await ins(['participante_id', 'sexo', 'obs'], [pa.id, sexo, T(b.obs, 200) || null]);
+      req._log && (req._log.txt = `indicou ${pa.nome} para o Desafio (${x.nome})`);
+      return json({ ok: true, id: r.meta.last_row_id });
+    }
+    if (M === 'DELETE' && p[1]) {
+      const d = await linha(+p[1]); if (!d) throw new E('Não encontrado', 404);
+      await podeMexer(d);
+      await DB.batch([DB.prepare('DELETE FROM desafio WHERE id=?').bind(d.id), DB.prepare('DELETE FROM desafio_foto WHERE id=?').bind(d.id)]);
+      return json({ ok: true });
+    }
+    throw new E('Pedido inválido', 404);
+  }
 
   if (p[0] === 'logout') { await DB.prepare('DELETE FROM sessoes WHERE token=?').bind(tk).run(); return json({ ok: true }); }
   if (p[0] === 'me' && M === 'GET') {
     const [ev, cl, rg] = await Promise.all([DB.prepare('SELECT * FROM evento WHERE id=1').first(),
       DB.prepare('SELECT c.*, r.nome regiao FROM clubes c JOIN regioes r ON r.id=c.regiao_id WHERE c.id=?').bind(u.clube_id).first(),
       DB.prepare('SELECT * FROM regioes WHERE id=?').bind(u.regiao_id).first()]);
-    return json({ user: { id: u.id, nome: u.nome, papel: u.papel, clube_id: u.clube_id, regiao_id: u.regiao_id, trocar_senha: u.trocar_senha, login: u.email || u.telefone, funcao: u.funcao || 'director' }, clube: cl, regiao: rg, evento: ev, hoje: hoje() });
+    return json({ user: { id: u.id, nome: u.nome, papel: u.papel, clube_id: u.clube_id, regiao_id: u.regiao_id, trocar_senha: u.trocar_senha, login: u.email || u.telefone, convidada: u.convidada || null, missao_nome: u.convidada ? MISSOES[u.convidada] : null, funcao: u.funcao || 'director' }, clube: cl, regiao: rg, evento: ev, hoje: hoje(), fecho: (env && env.FECHO) || FECHO, fechado: fechado(env) });
   }
   if (p[0] === 'me' && p[1] === 'senha' && M === 'POST') {
     const b = await body();
@@ -296,10 +572,16 @@ ${ctx}`;
   }
 
   // Visão geral (Regional / Missão)
+  if (p[0] === 'acampantes' && M === 'GET') {
+    if (!missao && u.papel !== 'regional') throw new E('Sem permissão', 403);
+    const q = `SELECT r.nome regiao, c.nome clube, p.nome, p.categoria, p.nascimento, COALESCE(p.desistiu,0) desistiu, p.desist_motivo, p.pago_inscricao, p.pago_transporte, p.transp_remessa, p.transp_validado
+      FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id ${missao ? '' : 'WHERE c.regiao_id=?'} ORDER BY r.nome, c.nome, (p.categoria<>'Desbravador'), p.nome`;
+    return json((await (missao ? DB.prepare(q) : DB.prepare(q).bind(u.regiao_id)).all()).results);
+  }
   if (p[0] === 'visao') {
     if (u.papel === 'director') throw new E('Sem permissão', 403);
     const w = u.papel === 'regional' ? 'WHERE c.regiao_id=' + +u.regiao_id : '';
-    const cl = (await DB.prepare(`SELECT c.id, c.nome, c.regiao_id, c.inscritos_oficial, c.contacto_nome, c.contacto_tel, r.nome regiao, d.id dir_id, d.nome dir_nome, d.telefone dir_tel, d.email dir_email, COALESCE(d.nome, c.contacto_nome) ct_nome, COALESCE(d.telefone, c.contacto_tel) ct_tel
+    const cl = (await DB.prepare(`SELECT c.id, c.nome, c.regiao_id, c.inscritos_oficial, c.contacto_nome, c.contacto_tel, r.nome regiao, d.id dir_id, d.trocar_senha dir_novo, d.nome dir_nome, d.telefone dir_tel, d.email dir_email, COALESCE(d.nome, c.contacto_nome) ct_nome, COALESCE(d.telefone, c.contacto_tel) ct_tel
       FROM clubes c JOIN regioes r ON r.id=c.regiao_id LEFT JOIN utilizadores d ON d.clube_id=c.id AND d.papel='director' AND COALESCE(d.funcao,'director')='director' AND d.ativo=1 ${w} GROUP BY c.id ORDER BY r.nome, c.nome`).all()).results;
     const m = await metricas(DB, cl.map((c) => c.id), true);
     const pend = Object.fromEntries((await DB.prepare("SELECT clube_id, COUNT(*) n FROM pedidos WHERE estado='pendente' GROUP BY clube_id").all()).results.map((r) => [r.clube_id, r.n]));
@@ -365,14 +647,43 @@ ${ctx}`;
   }
 
   // ---- AVISOS aos directores (Missão / Região) ----
+  // ---- ANÚNCIOS EM DESTAQUE (ecrã grande ao abrir a app) ----
+  if (p[0] === 'destaques') {
+    const agora = "datetime('now','+1 hour')";
+    if (M === 'GET' && p[1] === 'ativos') {
+      const r = (await DB.prepare(`SELECT * FROM destaques WHERE ativo=1 AND (inicio IS NULL OR inicio <= ${agora}) AND (fim IS NULL OR fim >= ${agora}) ORDER BY id DESC`).all()).results;
+      const fx = r.filter((d) => d.alvo === 'todos' || (d.alvo === 'directores' && u.papel === 'director') || (d.alvo === 'regionais' && u.papel === 'regional') || (d.alvo === 'regiao' && u.regiao_id === d.regiao_id) || (missao && d.criado_por !== 'Sistema'));
+      const v = await vagasDesafio(DB, u).catch(() => null), fim = (env && env.DESAFIO_FIM) || DESAFIO_FIM, ja = desafioFechou(env);
+      if (v && v.livres > 0 && Date.now() < Date.parse('2026-12-21T22:59:00Z')) {
+        const reg = u.papel === 'regional';
+        if (reg && !ja) fx.unshift({ id: 'dsf', vivo: 1, emoji: '🏆', cor: 'roxo', titulo: 'Desafio entre Missões: indique já!', texto: `A sua região ainda tem ${v.livres} vaga(s) por preencher. Quando o tempo acabar, as vagas que sobrarem passam para os directores.`, contagem_ate: fim, botao: 'Indicar agora', rota: 'desafio', vagas: v.provas });
+        if (!reg && !ja) fx.unshift({ id: 'dsf', vivo: 1, emoji: '🏆', cor: 'azul', titulo: 'Desafio entre Missões: vagas da sua região', texto: 'O regional está a indicar os participantes. Quando o tempo acabar, as vagas que sobrarem abrem para os directores, por ordem de chegada. Acompanhe aqui em tempo real!', contagem_ate: fim, botao: 'Ver o Desafio', rota: 'desafio', vagas: v.provas });
+        if (!reg && ja) fx.unshift({ id: 'dsf', vivo: 1, emoji: '🔥', cor: 'laranja', titulo: 'Vagas abertas no Desafio!', texto: 'Indique já desbravadores do seu clube com transporte pago. É por ordem de chegada!', botao: 'Indicar agora', rota: 'desafio', vagas: v.provas });
+      }
+      return json(fx);;
+    }
+    if (!missao) throw new E('Só a Missão', 403);
+    if (M === 'GET') return json((await DB.prepare('SELECT d.*, r.nome regiao FROM destaques d LEFT JOIN regioes r ON r.id=d.regiao_id ORDER BY d.id DESC').all()).results);
+    if (M === 'DELETE') { await DB.prepare('DELETE FROM destaques WHERE id=?').bind(+p[1]).run(); return json({ ok: true }); }
+    if (M === 'POST') {
+      const b = await body(), T = (x, n) => String(x || '').trim().slice(0, n), dtl = (x) => (x ? String(x).replace('T', ' ').slice(0, 16) + ':00' : null);
+      if (p[1] && b.so_ativo !== undefined) { await DB.prepare('UPDATE destaques SET ativo=? WHERE id=?').bind(b.so_ativo ? 1 : 0, +p[1]).run(); return json({ ok: true }); }
+      if (!T(b.titulo, 1)) throw new E('Indique o título');
+      const alvo = ['todos', 'directores', 'regionais', 'regiao'].includes(b.alvo) ? b.alvo : 'todos';
+      const v = [T(b.titulo, 90), T(b.texto, 400), T(b.emoji, 8) || '📢', T(b.cor, 20) || 'laranja', T(b.botao, 40), T(b.rota, 40), b.contagem_ate ? T(b.contagem_ate, 30) : null, dtl(b.inicio), dtl(b.fim), alvo, alvo === 'regiao' ? +b.regiao_id || null : null];
+      if (p[1]) await DB.prepare('UPDATE destaques SET titulo=?,texto=?,emoji=?,cor=?,botao=?,rota=?,contagem_ate=?,inicio=?,fim=?,alvo=?,regiao_id=? WHERE id=?').bind(...v, +p[1]).run();
+      else await DB.prepare('INSERT INTO destaques (titulo,texto,emoji,cor,botao,rota,contagem_ate,inicio,fim,alvo,regiao_id,criado_por) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(...v, u.nome).run();
+      return json({ ok: true });
+    }
+  }
   if (p[0] === 'avisos') {
     if (M === 'GET') {
       if (u.papel === 'director') {
         return json((await DB.prepare(`SELECT a.*, (SELECT lido_em FROM avisos_lidos l WHERE l.aviso_id=a.id AND l.user_id=?) lido_em FROM avisos a
-          WHERE a.alvo='todos' OR (a.alvo='regiao' AND a.regiao_id=?) OR (a.alvo='clube' AND a.clube_id=?) ORDER BY a.id DESC LIMIT 100`).bind(u.id, u.regiao_id, u.clube_id).all()).results);
+          WHERE (a.alvo='todos' OR (a.alvo='regiao' AND a.regiao_id=?) OR (a.alvo='clube' AND a.clube_id=?)) AND (a.publicar_em IS NULL OR a.publicar_em <= datetime('now','+1 hour')) ORDER BY COALESCE(a.publicar_em, a.criado_em) DESC LIMIT 100`).bind(u.id, u.regiao_id, u.clube_id).all()).results);
       }
-      const w = u.papel === 'regional' ? `WHERE a.alvo='todos' OR (a.alvo='regiao' AND a.regiao_id=${+u.regiao_id}) OR (a.alvo='clube' AND a.clube_id IN (SELECT id FROM clubes WHERE regiao_id=${+u.regiao_id}))` : '';
-      const av = (await DB.prepare(`SELECT a.*, r.nome regiao, c.nome clube FROM avisos a LEFT JOIN regioes r ON r.id=a.regiao_id LEFT JOIN clubes c ON c.id=a.clube_id ${w} ORDER BY a.id DESC LIMIT 100`).all()).results;
+      const w = u.papel === 'regional' ? `WHERE (a.alvo='todos' OR (a.alvo='regiao' AND a.regiao_id=${+u.regiao_id}) OR (a.alvo='clube' AND a.clube_id IN (SELECT id FROM clubes WHERE regiao_id=${+u.regiao_id}))) AND (a.publicar_em IS NULL OR a.publicar_em <= datetime('now','+1 hour'))` : '';
+      const av = (await DB.prepare(`SELECT a.*, r.nome regiao, c.nome clube FROM avisos a LEFT JOIN regioes r ON r.id=a.regiao_id LEFT JOIN clubes c ON c.id=a.clube_id ${w} ORDER BY COALESCE(a.publicar_em, a.criado_em) DESC LIMIT 150`).all()).results;
       const dirs = (await DB.prepare("SELECT u.id, u.nome, u.telefone, u.regiao_id, u.clube_id, c.nome clube FROM utilizadores u JOIN clubes c ON c.id=u.clube_id WHERE u.papel='director' AND COALESCE(u.funcao,'director')='director' AND u.ativo=1").all()).results;
       const lidos = (await DB.prepare('SELECT aviso_id, user_id FROM avisos_lidos').all()).results;
       return json(av.map((a) => {
@@ -391,13 +702,29 @@ ${ctx}`;
       if (alvo === 'clube') { const c = await DB.prepare('SELECT * FROM clubes WHERE id=?').bind(+b.clube_id).first(); if (!c) throw new E('Escolha o clube'); cid = c.id; rid = c.regiao_id; }
       if (alvo === 'regiao') { rid = +b.regiao_id; if (!rid) throw new E('Escolha a região'); }
       if (u.papel === 'regional') { if (alvo === 'todos') { alvo = 'regiao'; rid = u.regiao_id; } if (rid !== u.regiao_id) throw new E('Só pode enviar para a sua região', 403); }
-      await DB.prepare('INSERT INTO avisos (autor_id,autor_nome,alvo,regiao_id,clube_id,titulo,texto) VALUES (?,?,?,?,?,?,?)').bind(u.id, u.nome, alvo, rid, cid, titulo, texto).run();
-      return json({ ok: true });
+      // agendar (hora de Luanda) e/ou repetir todos os dias até uma data
+      const q = String(b.quando || '').replace('T', ' ').slice(0, 16), ate = String(b.repetir_ate || '').slice(0, 10);
+      if (q && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(q)) throw new E('Data/hora de publicação inválida');
+      const datas = [];
+      if (ate) {
+        if (!q) throw new E('Para repetir, indique o dia e a hora da primeira publicação');
+        let d = new Date(q.slice(0, 10) + 'T00:00:00Z'); const fim = new Date(ate + 'T00:00:00Z');
+        while (d <= fim && datas.length < 31) { datas.push(d.toISOString().slice(0, 10) + ' ' + q.slice(11) + ':00'); d = new Date(d.getTime() + 864e5); }
+        if (!datas.length) throw new E('A data final tem de ser depois da primeira publicação');
+      } else datas.push(q ? q + ':00' : null);
+      const grupo = datas.length > 1 ? rnd(4) : null;
+      await DB.batch(datas.map((pe) => DB.prepare('INSERT INTO avisos (autor_id,autor_nome,alvo,regiao_id,clube_id,titulo,texto,publicar_em,grupo) VALUES (?,?,?,?,?,?,?,?,?)').bind(u.id, u.nome, alvo, rid, cid, titulo, texto, pe, grupo)));
+      return json({ ok: true, n: datas.length });
     }
     if (M === 'DELETE') {
       const a = await DB.prepare('SELECT * FROM avisos WHERE id=?').bind(+p[1]).first();
       if (!a) throw new E('Aviso não encontrado', 404);
       if (!missao && a.autor_id !== u.id) throw new E('Só pode apagar os seus avisos', 403);
+      if (url.searchParams.get('grupo') && a.grupo) {
+        await DB.batch([DB.prepare("DELETE FROM avisos_lidos WHERE aviso_id IN (SELECT id FROM avisos WHERE grupo=? AND (id=? OR publicar_em > datetime('now','+1 hour')))").bind(a.grupo, a.id),
+          DB.prepare("DELETE FROM avisos WHERE grupo=? AND (id=? OR publicar_em > datetime('now','+1 hour'))").bind(a.grupo, a.id)]);
+        return json({ ok: true });
+      }
       await DB.batch([DB.prepare('DELETE FROM avisos_lidos WHERE aviso_id=?').bind(a.id), DB.prepare('DELETE FROM avisos WHERE id=?').bind(a.id)]);
       return json({ ok: true });
     }
@@ -417,6 +744,9 @@ ${ctx}`;
         FROM casos k LEFT JOIN clubes c ON c.id=k.clube_id LEFT JOIN regioes r ON r.id=c.regiao_id ${wr ? wr.replace('WHERE', 'WHERE (') + ' OR k.clube_id IS NULL)' : ''}
         ${wr ? 'AND' : 'WHERE'} (k.estado<>'Resolvido' OR k.resolvido_em > datetime('now','-14 days')) ORDER BY k.estado='Resolvido', k.prioridade='Alta' DESC, k.id DESC`).all()).results;
       const abertos = new Set(casos.filter((k) => k.estado !== 'Resolvido').map((k) => k.clube_id + '|' + k.tipo));
+      // sugestões dispensadas pela Missão não voltam a aparecer
+      for (const x of (await DB.prepare('SELECT clube_id, tipo FROM sug_dispensadas').all().catch(() => ({ results: [] }))).results) abertos.add(x.clube_id + '|' + x.tipo);
+      const fx = fechado(env);
       const sug = [];
       const add = (c, tipo, titulo, prioridade) => { if (!abertos.has(c.id + '|' + tipo)) sug.push({ clube_id: c.id, clube: c.nome, regiao: c.regiao, dir_nome: c.dir_nome, dir_tel: c.dir_tel, tipo, titulo, prioridade }); };
       for (const c of cl) {
@@ -428,12 +758,20 @@ ${ctx}`;
         if (!c.dir_id) add(c, 'acesso', 'Director ainda sem acesso à app', 'Normal');
         if (avent[c.id]) add(c, 'aventureiros', `${avent[c.id]} inscrito(s) como Aventureiro: confirmar se podem participar`, 'Normal');
         if (pend[c.id]) add(c, 'pedidos', `${pend[c.id]} pedido(s) de inclusão/retirada por responder`, 'Alta');
-        if (x.rem_pend) add(c, 'pagamentos', `Transporte reportado pelo clube à espera de validação (${x.transp_rep} pessoa(s))`, 'Alta');
-        if (x.alertas.some((a) => a.includes('por pagar'))) add(c, 'pagamentos', `${x.n - x.pagos} acampante(s) com pagamentos em falta após o prazo`, 'Alta');
+        if (!fx && x.rem_pend) add(c, 'pagamentos', `Transporte reportado pelo clube à espera de validação (${x.transp_rep} pessoa(s))`, 'Alta');
+        if (!fx && x.alertas.some((a) => a.includes('por pagar'))) add(c, 'pagamentos', `${x.n - x.pagos} acampante(s) com pagamentos em falta após o prazo`, 'Alta');
       }
       const ordem = { Alta: 0, Normal: 1 };
       sug.sort((a, b) => ordem[a.prioridade] - ordem[b.prioridade] || a.regiao.localeCompare(b.regiao));
-      return json({ casos, sugestoes: sug, oficiais: cl.filter((c) => c.inscritos_oficial != null).length, clubes: cl.length });
+      const tp = missao ? (await DB.prepare('SELECT COUNT(*) n FROM participantes WHERE COALESCE(desistiu,0)=0 AND pago_transporte=1 AND COALESCE(transp_validado,0)=0').first()).n : 0;
+      return json({ transp_pend: tp, casos, sugestoes: sug, oficiais: cl.filter((c) => c.inscritos_oficial != null).length, clubes: cl.length });
+    }
+    if (p[0] === 'casos' && p[1] === 'dispensar') {
+      if (!missao) throw new E('Só a Missão', 403);
+      const L = ((await body()).itens || []).slice(0, 500).filter((x) => x && x.clube_id && x.tipo);
+      if (L.length) await DB.batch(L.map((x) => DB.prepare("INSERT OR IGNORE INTO sug_dispensadas (clube_id, tipo, por) VALUES (?,?,?)").bind(+x.clube_id, String(x.tipo).slice(0, 30), u.nome)));
+      req._log && (req._log.txt = `dispensou ${L.length} sugestão(ões) na Secretaria`);
+      return json({ ok: true, n: L.length });
     }
     if (p[0] === 'casos') {
       if (M === 'GET' && p[1]) {
@@ -467,6 +805,216 @@ ${ctx}`;
     }
   }
 
+  // ---- CASOS DE TRANSPORTE (só Missão): resolver pendentes e correcções sem SQL ----
+  if (p[0] === 'embarque') { // v5.15: polo de recolha, autocarros e controlo de embarque (QR ou lista)
+    const SAUDE = { Desbravador: ['enc_nome', 'enc_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes'], 'Direção': FICHA_OBRIG_DIR };
+    const ROT = { enc_nome: 'Nome do encarregado', enc_tel: 'Telefone do encarregado', emerg_nome: 'Contacto de emergência (nome)', emerg_tel: 'Contacto de emergência (telefone)', tipo_sangue: 'Tipo de sangue', alergias: 'Alergias', medicacao: 'Medicação', condicoes: 'Condições de saúde' };
+    const chk = async (id) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('campori26:' + id)))].slice(0, 3).map((b) => b.toString(16).padStart(2, '0')).join('');
+    const codigo = async (id) => `CMP-${id}-${await chk(id)}`;
+    const SEL = `SELECT p.id, p.nome, p.categoria, p.clube_id, COALESCE(p.transp_validado,0) transp, p.ficha_medica, p.autorizacao, COALESCE(p.desistiu,0) desistiu, c.nome clube, c.regiao_id, r.nome regiao,
+      e.autocarro_id, COALESCE(e.embarcou,0) embarcou, e.em, e.por_nome, a.polo, a.transportadora, a.tipo, a.lugares, a.contactos
+      FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id LEFT JOIN embarque e ON e.participante_id=p.id LEFT JOIN autocarros a ON a.id=e.autocarro_id`;
+    const falta = (x) => [...(x.transp ? [] : ['transporte']), ...(x.ficha_medica ? [] : ['ficha']), ...(x.categoria === 'Desbravador' && !x.autorizacao ? ['autorizacao'] : [])];
+    const leve = (x) => ({ id: x.id, nome: x.nome, categoria: x.categoria, clube: x.clube, regiao: x.regiao, autocarro_id: x.autocarro_id, polo: x.polo, transportadora: x.transportadora, tipo: x.tipo, embarcou: x.embarcou, em: x.em, por_nome: x.por_nome,
+      transporte: !!x.transp, ficha: !!x.ficha_medica, autorizacao: x.categoria === 'Desbravador' ? !!x.autorizacao : null, falta: falta(x), desistiu: x.desistiu });
+    // director: polo de recolha, autocarros dos membros e códigos QR
+    if (p[1] === 'clube' && M === 'GET') {
+      const cid = u.papel === 'director' ? u.clube_id : +url.searchParams.get('c');
+      if (!cid) throw new E('Clube em falta');
+      if (u.papel === 'regional' && !(await DB.prepare('SELECT 1 FROM clubes WHERE id=? AND regiao_id=?').bind(cid, u.regiao_id).first())) throw new E('Sem acesso a este clube', 403);
+      const ls = (await DB.prepare(SEL + ' WHERE p.clube_id=? AND COALESCE(p.desistiu,0)=0 ORDER BY e.autocarro_id IS NULL, e.autocarro_id, (p.categoria<>\'Desbravador\'), p.nome').bind(cid).all()).results;
+      const polos = {}; for (const x of ls) if (x.autocarro_id) { const k = x.polo; (polos[k] ||= { polo: k, contactos: x.contactos, autocarros: {} }).autocarros[x.autocarro_id] ||= { id: x.autocarro_id, transportadora: x.transportadora, tipo: x.tipo, lugares: x.lugares, n: 0 }; polos[k].autocarros[x.autocarro_id].n++; }
+      return json({ polos: Object.values(polos).map((q) => ({ ...q, autocarros: Object.values(q.autocarros) })), membros: await Promise.all(ls.map(async (x) => ({ ...leve(x), qr: await codigo(x.id) }))) });
+    }
+    if (!missao && u.papel !== 'regional') throw new E('Só os regionais e a Missão fazem o controlo de embarque', 403);
+    if (p[1] === 'autocarros' && M === 'GET') {
+      const w = missao ? '' : 'WHERE a.regiao=(SELECT nome FROM regioes WHERE id=' + +u.regiao_id + ')';
+      return json((await DB.prepare(`SELECT a.*, COUNT(p.id) n, SUM(COALESCE(e.embarcou,0)) embarcados FROM autocarros a LEFT JOIN embarque e ON e.autocarro_id=a.id LEFT JOIN participantes p ON p.id=e.participante_id AND COALESCE(p.desistiu,0)=0 ${w} GROUP BY a.id ORDER BY a.ordem`).all()).results);
+    }
+    if (p[1] === 'autocarro' && M === 'GET') {
+      const a = await DB.prepare('SELECT * FROM autocarros WHERE id=?').bind(p[2]).first();
+      if (!a) throw new E('Autocarro não encontrado', 404);
+      const ls = (await DB.prepare(SEL + " WHERE e.autocarro_id=? AND COALESCE(p.desistiu,0)=0 ORDER BY c.nome, (p.categoria<>'Desbravador'), p.nome").bind(a.id).all()).results;
+      return json({ autocarro: a, membros: ls.map(leve) });
+    }
+    if (p[1] === 'procurar' && M === 'GET') {
+      const q = String(url.searchParams.get('q') || '').trim();
+      if (q.length < 2) return json([]);
+      return json((await DB.prepare(SEL + ' WHERE p.nome LIKE ? AND COALESCE(p.desistiu,0)=0 ORDER BY p.nome LIMIT 30').bind('%' + q.replace(/[%_]/g, '') + '%').all()).results.map(leve));
+    }
+    if (p[1] === 'p') {
+      // aceita o código do cartão (CMP-id-xxxxxx) ou o id (quando se escolhe na lista)
+      const cod = String(decodeURIComponent(p[2] || '')).trim(), m = cod.match(/^CMP-(\d+)-([0-9a-f]{6})$/i);
+      const id = m ? +m[1] : /^\d+$/.test(cod) ? +cod : 0;
+      if (!id || (m && m[2].toLowerCase() !== await chk(id))) throw new E('Código QR inválido: não é um cartão do Campori.');
+      const x = await DB.prepare(SEL + ' WHERE p.id=?').bind(id).first();
+      if (!x) throw new E('Acampante não encontrado', 404);
+      const f = await DB.prepare('SELECT dados FROM fichas WHERE participante_id=?').bind(id).first(), d = JSON.parse(f?.dados || '{}');
+      const campos = x.ficha_medica ? [] : (SAUDE[x.categoria] || SAUDE['Direção']).filter((k) => !d[k]).map((k) => ({ k, l: ROT[k] || k }));
+      if (M === 'GET') {
+        const auto = missao ? (await DB.prepare('SELECT id, polo, transportadora, tipo, lugares, regiao FROM autocarros ORDER BY ordem').all()).results
+          : (await DB.prepare('SELECT id, polo, transportadora, tipo, lugares, regiao FROM autocarros WHERE regiao=? OR regiao=(SELECT nome FROM regioes WHERE id=?) ORDER BY ordem').bind(x.regiao, u.regiao_id).all()).results;
+        return json({ ...leve(x), campos_ficha: campos, outra_regiao: u.papel === 'regional' && x.regiao_id !== u.regiao_id, autocarros: auto });
+      }
+      if (x.desistiu) throw new E(x.nome + ' desistiu do Campori.');
+      // completar documentos na hora (o regional só escreve os campos em falta; nunca lê os dados de saúde)
+      if (p[3] === 'docs' && M === 'POST') {
+        const b = await body(), n = { ...d };
+        for (const c of campos) if (b.dados && String(b.dados[c.k] || '').trim()) n[c.k] = String(b.dados[c.k]).trim().slice(0, 300);
+        if (+b.autorizacao && x.categoria === 'Desbravador') n.autorizacao_entregue = 'Sim';
+        const saude = (SAUDE[x.categoria] || SAUDE['Direção']).every((k) => n[k]);
+        const obrig = x.categoria === 'Desbravador' ? FICHA_OBRIG_DBV : FICHA_OBRIG_DIR;
+        const completa = obrig.every((k) => n[k]) && (x.categoria !== 'Desbravador' || n.autorizacao_entregue === 'Sim') ? 1 : 0;
+        await DB.batch([
+          DB.prepare(`INSERT INTO fichas (participante_id,clube_id,dados,completa,atualizado_por) VALUES (?,?,?,?,?) ON CONFLICT(participante_id) DO UPDATE SET dados=excluded.dados, completa=excluded.completa, atualizado_por=excluded.atualizado_por, atualizado_em=datetime('now','+1 hour')`).bind(id, x.clube_id, JSON.stringify(n), completa, u.nome + ' (embarque)'),
+          DB.prepare('UPDATE participantes SET ficha_medica=?, autorizacao=? WHERE id=?').bind(saude || x.ficha_medica ? 1 : 0, n.autorizacao_entregue === 'Sim' ? 1 : x.autorizacao || 0, id)]);
+        req._log = { u, txt: 'completou documentos no embarque de ' + x.nome };
+        return json({ ok: true, ficha: !!(saude || x.ficha_medica), faltam: campos.filter((c) => !n[c.k]).map((c) => c.l) });
+      }
+      if (!p[3] && M === 'POST') {
+        if (x.embarcou) { req._log = null; return json({ ja: true, em: x.em, por_nome: x.por_nome, autocarro_id: x.autocarro_id }); }
+        if (SEM_TRANSPORTE.includes(x.regiao)) throw new E('A região ' + x.regiao + ' não usa estes autocarros.');
+        const fl = falta(x);
+        if (fl.length) throw new E('Não pode embarcar. Falta: ' + fl.map((k) => ({ transporte: 'transporte pago', ficha: 'ficha médica', autorizacao: 'autorização dos pais' })[k]).join(', ') + '.');
+        const b = await body(), aid = x.autocarro_id || String(b.autocarro_id || '');
+        if (!aid || !(await DB.prepare('SELECT 1 FROM autocarros WHERE id=?').bind(aid).first())) throw new E('Escolha o autocarro.');
+        await DB.prepare(`INSERT INTO embarque (participante_id,autocarro_id,embarcou,em,por_id,por_nome) VALUES (?,?,1,datetime('now','+1 hour'),?,?) ON CONFLICT(participante_id) DO UPDATE SET autocarro_id=excluded.autocarro_id, embarcou=1, em=excluded.em, por_id=excluded.por_id, por_nome=excluded.por_nome`).bind(id, aid, u.id, u.nome).run();
+        req._log = { u, txt: 'marcou o embarque de ' + x.nome + ' (' + aid + ')' };
+        return json({ ok: true, autocarro_id: aid });
+      }
+      if (!p[3] && M === 'DELETE') {
+        await DB.prepare("UPDATE embarque SET embarcou=0, em=NULL, por_id=NULL, por_nome=NULL WHERE participante_id=?").bind(id).run();
+        req._log = { u, txt: 'desfez o embarque de ' + x.nome };
+        return json({ ok: true });
+      }
+    }
+    throw new E('Pedido inválido');
+  }
+  if (p[0] === 'investidura') { // candidatos à investidura em Dupla Liderança (registados pelos regionais, aprovados pela Missão)
+    const ehReg = u.papel === 'regional' && !u.convidada;
+    if (!missao && !ehReg) throw new E('Só a Missão e os regionais', 403);
+    const PAG = ['pago', 'nao'], NIV = ['Júnior · Desbravador', 'Júnior · Aventureiro', 'Sénior'];
+    const linha = (id) => DB.prepare('SELECT * FROM investidura WHERE id=?').bind(id).first();
+    const daMinha = (x) => missao || x.regiao_id === u.regiao_id;
+    const clubeOk = async (id) => { const c = await DB.prepare('SELECT id, nome, regiao_id FROM clubes WHERE id=?').bind(+id).first(); if (!c) throw new E('Escolha o clube'); if (!missao && c.regiao_id !== u.regiao_id) throw new E('Este clube não é da sua região', 403); return c; };
+    if (M === 'GET' && p[1] === 'clube' && p[2]) { // inscritos do clube, com a situação no Campori
+      const c = await clubeOk(p[2]);
+      return json((await DB.prepare(`SELECT p.id, p.nome, p.categoria, COALESCE(p.desistiu,0) desistiu, p.pago_inscricao, p.pago_transporte, p.transp_validado,
+        EXISTS(SELECT 1 FROM investidura i WHERE i.participante_id=p.id) ja FROM participantes p WHERE p.clube_id=? ORDER BY p.nome`).bind(c.id).all()).results);
+    }
+    if (M === 'GET' && p[1] === 'procurar') {
+      const q = String(url.searchParams.get('q') || '').trim(); if (q.length < 3) return json([]);
+      return json((await DB.prepare(`SELECT p.id, p.nome, p.categoria, c.nome clube, r.nome regiao, r.id regiao_id,
+        EXISTS(SELECT 1 FROM investidura i WHERE i.participante_id=p.id) ja
+        FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id
+        WHERE COALESCE(p.desistiu,0)=0 AND (p.nome LIKE ? OR c.nome LIKE ?) ${missao ? '' : 'AND r.id=?'} ORDER BY p.nome LIMIT 40`)
+        .bind('%' + q + '%', '%' + q + '%', ...(missao ? [] : [u.regiao_id])).all()).results);
+    }
+    if (M === 'GET') {
+      const ls = (await DB.prepare(`SELECT i.*, r.nome regiao, COALESCE(c.nome, c2.nome, i.clube_nome) clube, COALESCE(c.id, c2.id) clube_id, p.categoria,
+        p.pago_inscricao, p.pago_transporte, p.transp_validado, COALESCE(p.desistiu,0) desistiu
+        FROM investidura i JOIN regioes r ON r.id=i.regiao_id LEFT JOIN participantes p ON p.id=i.participante_id LEFT JOIN clubes c ON c.id=p.clube_id LEFT JOIN clubes c2 ON c2.id=i.clube_id
+        ${missao ? '' : 'WHERE i.regiao_id=?'} ORDER BY r.nome, i.nome`).bind(...(missao ? [] : [u.regiao_id])).all()).results;
+      return json({ lista: ls, regioes: (await DB.prepare('SELECT id, nome FROM regioes ORDER BY nome').all()).results });
+    }
+    const b = await body();
+    const campos = (x) => {
+      const cargo = String(b.cargo ?? x.cargo ?? '').trim().slice(0, 120), pag = b.pagamento ?? x.pagamento ?? 'nao', obs = String(b.obs ?? x.obs ?? '').trim().slice(0, 300);
+      const na = b.nivel_atual ?? x.nivel_atual, nd = b.nivel_desejado ?? x.nivel_desejado;
+      if (!PAG.includes(pag)) throw new E('Indique se a taxa foi paga');
+      if (na === 'Júnior' || nd === 'Júnior') throw new E('No nível Júnior, escolha a especialidade: Desbravador ou Aventureiro');
+      if (!NIV.includes(na)) throw new E('Indique o nível de liderança que já tem');
+      if (!NIV.includes(nd)) throw new E('Indique o nível de liderança que deseja');
+      if (nd === na) throw new E('O nível desejado tem de ser diferente do que já tem');
+      return { cargo, pag, obs, na, nd };
+    };
+    if (M === 'POST' && !p[1]) {
+      const f = campos({}); let pid = null, nome, clube = null, rg;
+      if (b.participante_id) {
+        const pa = await DB.prepare('SELECT p.id, p.nome, c.nome clube, c.regiao_id FROM participantes p JOIN clubes c ON c.id=p.clube_id WHERE p.id=?').bind(+b.participante_id).first();
+        if (!pa) throw new E('Pessoa não encontrada', 404);
+        if (!missao && pa.regiao_id !== u.regiao_id) throw new E('Esta pessoa não é da sua região', 403);
+        if (await DB.prepare('SELECT 1 FROM investidura WHERE participante_id=?').bind(pa.id).first()) throw new E(`${pa.nome} já está na lista de candidatos`);
+        pid = pa.id; nome = pa.nome; rg = pa.regiao_id;
+      } else {
+        nome = limpaNome(b.nome); const c = await clubeOk(b.clube_id); clube = c.id;
+        if (nome.length < 5) throw new E('Escreva o nome completo');
+        rg = c.regiao_id;
+        if (await DB.prepare('SELECT 1 FROM investidura WHERE regiao_id=? AND lower(nome)=lower(?)').bind(rg, nome).first()) throw new E(`${nome} já está na lista desta região`);
+      }
+      await DB.prepare(`INSERT INTO investidura (regiao_id, participante_id, nome, clube_id, cargo, pagamento, obs, nivel_atual, nivel_desejado, estado, por_id, por_nome) VALUES (?,?,?,?,?,?,?,?,?,'indicado',?,?)`)
+        .bind(rg, pid, nome, clube, f.cargo, f.pag, f.obs, f.na, f.nd, u.id, u.nome).run();
+      req._log && (req._log.txt = `registou ${nome} como candidato(a) à investidura (Dupla Liderança)`);
+      return json({ ok: true });
+    }
+    const x = p[1] && await linha(+p[1]);
+    if (!x || !daMinha(x)) throw new E('Candidato não encontrado', 404);
+    if (M === 'PUT' && p[2] === 'decidir') {
+      if (!missao) throw new E('Só a Missão aprova', 403);
+      if (!['aprovado', 'recusado', 'indicado'].includes(b.estado)) throw new E('Estado inválido');
+      await DB.prepare("UPDATE investidura SET estado=?, nota=?, decidido_por=?, decidido_em=datetime('now') WHERE id=?").bind(b.estado, String(b.nota || '').trim().slice(0, 300) || null, u.nome, x.id).run();
+      req._log && (req._log.txt = `${b.estado === 'aprovado' ? 'aprovou' : b.estado === 'recusado' ? 'recusou' : 'reabriu'} a candidatura de ${x.nome} (investidura)`);
+      return json({ ok: true });
+    }
+    if (!missao && x.estado === 'aprovado') throw new E('Já foi aprovado pela Missão: peça à Missão para alterar');
+    if (M === 'PUT') {
+      const f = campos(x), nome = x.participante_id ? x.nome : (b.nome !== undefined ? limpaNome(b.nome) : x.nome);
+      if (nome.length < 5) throw new E('Escreva o nome completo');
+      const cl = !x.participante_id && b.clube_id ? await clubeOk(b.clube_id) : null;
+      await DB.prepare("UPDATE investidura SET nome=?, clube_id=?, regiao_id=?, cargo=?, pagamento=?, obs=?, nivel_atual=?, nivel_desejado=?, estado=CASE WHEN estado='recusado' THEN 'indicado' ELSE estado END WHERE id=?")
+        .bind(nome, cl ? cl.id : x.clube_id, cl ? cl.regiao_id : x.regiao_id, f.cargo, f.pag, f.obs, f.na, f.nd, x.id).run();
+      return json({ ok: true });
+    }
+    if (M === 'DELETE') {
+      await DB.prepare('DELETE FROM investidura WHERE id=?').bind(x.id).run();
+      req._log && (req._log.txt = `tirou ${x.nome} da lista de candidatos à investidura`);
+      return json({ ok: true });
+    }
+  }
+  if (p[0] === 'tcasos') {
+    if (!missao) throw new E('Só a Missão', 403);
+    const pessoa = (id) => DB.prepare('SELECT p.*, c.nome clube, r.nome regiao FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id WHERE p.id=?').bind(id).first();
+    if (M === 'GET' && p[1] === 'pendentes') return json((await DB.prepare(`SELECT p.id, p.nome, p.categoria, c.id clube_id, c.nome clube, r.nome regiao FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id
+      WHERE COALESCE(p.desistiu,0)=0 AND p.pago_transporte=1 AND COALESCE(p.transp_validado,0)=0 ORDER BY r.nome, c.nome, p.nome`).all()).results);
+    if (M === 'GET' && p[1] === 'procurar') {
+      const q = String(url.searchParams.get('q') || '').trim(); if (q.length < 3) return json([]);
+      return json((await DB.prepare(`SELECT p.id, p.nome, p.categoria, p.desistiu, p.pago_transporte, p.transp_validado, c.nome clube, r.nome regiao FROM participantes p JOIN clubes c ON c.id=p.clube_id JOIN regioes r ON r.id=c.regiao_id
+        WHERE p.nome LIKE ? OR c.nome LIKE ? ORDER BY p.nome LIMIT 40`).bind('%' + q + '%', '%' + q + '%').all()).results);
+    }
+    if (M === 'POST' && p[1] === 'acao') { // validar / não pago, em lote
+      const b = await body(), ids = (b.ids || []).map((x) => +x).filter(Boolean).slice(0, 300);
+      if (!ids.length) throw new E('Nada seleccionado');
+      const sql = b.acao === 'validar' ? 'UPDATE participantes SET pago_transporte=1, transp_validado=1 WHERE id=?'
+        : b.acao === 'naopago' ? 'UPDATE participantes SET pago_transporte=0, transp_validado=0, transp_remessa=NULL WHERE id=?' : null;
+      if (!sql) throw new E('Acção inválida');
+      await DB.batch(ids.map((id) => DB.prepare(sql).bind(id)));
+      req._log && (req._log.txt = `${b.acao === 'validar' ? 'validou' : 'marcou como não pago'} o transporte de ${ids.length} pessoa(s)`);
+      return json({ ok: true, n: ids.length });
+    }
+    if (M === 'PUT' && p[1] === 'pessoa' && p[2]) { // correcções de uma pessoa
+      const x = await pessoa(+p[2]); if (!x) throw new E('Pessoa não encontrada', 404);
+      const b = await body(), set = [], v = [], feito = [];
+      if (b.nome !== undefined) { const n = String(b.nome).trim().replace(/\s+/g, ' ').slice(0, 120); if (n.length < 3) throw new E('Nome inválido'); if (n !== x.nome) { set.push('nome=?'); v.push(n); feito.push(`nome ${x.nome} → ${n}`); } }
+      if (b.categoria !== undefined) { if (!['Desbravador', 'Direção'].includes(b.categoria)) throw new E('Categoria inválida'); if (b.categoria !== x.categoria) { set.push('categoria=?'); v.push(b.categoria); feito.push('categoria → ' + b.categoria); } }
+      if (b.desistiu === 0 && x.desistiu) { set.push('desistiu=0'); feito.push('desistência anulada'); }
+      if (b.transp === 'validar') { set.push('pago_transporte=1', 'transp_validado=1'); feito.push('transporte validado'); }
+      if (b.transp === 'naopago') { set.push('pago_transporte=0', 'transp_validado=0', 'transp_remessa=NULL'); feito.push('transporte: não pago'); }
+      if (!set.length) return json({ ok: true, nada: 1 });
+      await DB.prepare(`UPDATE participantes SET ${set.join(', ')} WHERE id=?`).bind(...v, x.id).run();
+      req._log && (req._log.txt = `corrigiu ${x.nome} (${x.clube}): ${feito.join('; ')}`);
+      return json({ ok: true });
+    }
+    if (M === 'PUT' && p[1] === 'clube' && p[2]) {
+      const c = await DB.prepare('SELECT * FROM clubes WHERE id=?').bind(+p[2]).first(); if (!c) throw new E('Clube não encontrado', 404);
+      const n = String((await body()).nome || '').trim().replace(/\s+/g, ' ').slice(0, 100); if (n.length < 3) throw new E('Nome inválido');
+      if (await DB.prepare('SELECT 1 FROM clubes WHERE nome=? AND id<>? AND regiao_id=?').bind(n, c.id, c.regiao_id).first()) throw new E('Já existe um clube com esse nome nesta região');
+      await DB.prepare('UPDATE clubes SET nome=? WHERE id=?').bind(n, c.id).run();
+      req._log && (req._log.txt = `mudou o nome do clube ${c.nome} → ${n}`);
+      return json({ ok: true });
+    }
+    throw new E('Pedido inválido', 404);
+  }
+
   // ---- REMESSAS do transporte: lista (Missão/Regional) e validação (Missão) ----
   if (p[0] === 'remessas') {
     if (u.papel === 'director') throw new E('Sem permissão', 403);
@@ -483,6 +1031,7 @@ ${ctx}`;
       return json(rs.map((x) => ({ ...x, pessoas: pes[x.id] || [] })));
     }
     if (!missao) throw new E('Só a Missão valida', 403);
+    if (fechado(env)) throw new E('O prazo terminou a 16/12 às 17h30: os reportes já não podem ser validados nem recusados.');
     const x = await DB.prepare("SELECT * FROM remessas WHERE id=? AND estado='pendente'").bind(+p[1]).first();
     if (!x) throw new E('Remessa não encontrada ou já tratada', 404);
     const b = await body(), nota = String(b.nota || '').trim().slice(0, 300), ev = await DB.prepare('SELECT transporte FROM evento WHERE id=1').first();
@@ -748,9 +1297,11 @@ ${ctx}`;
       for (const k of FICHA_CAMPOS) if (b[k] !== undefined) d[k] = String(b[k]).trim().slice(0, 500);
       d.nascimento = dataISO(d.nascimento) || '';
       const obrig = pp.categoria === 'Desbravador' ? FICHA_OBRIG_DBV : FICHA_OBRIG_DIR;
-      const completa = obrig.every((k) => d[k]) && d.ficha_entregue === 'Sim' && (pp.categoria !== 'Desbravador' || d.autorizacao_entregue === 'Sim') ? 1 : 0;
+      const completa = obrig.every((k) => d[k]) && (pp.categoria !== 'Desbravador' || d.autorizacao_entregue === 'Sim') ? 1 : 0;
+      // v5.14: a ficha médica fica marcada sozinha quando a parte de saúde e os contactos estão preenchidos; a autorização dos pais continua manual
+      const saude = (pp.categoria === 'Desbravador' ? ['enc_nome', 'enc_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes'] : FICHA_OBRIG_DIR).every((k) => d[k]);
       const sync = { nascimento: d.nascimento || pp.nascimento, encarregado: d.enc_nome || pp.encarregado, telefone: pp.categoria === 'Desbravador' ? d.enc_tel || pp.telefone : pp.telefone,
-        autorizacao: d.autorizacao_entregue === 'Sim' ? 1 : d.autorizacao_entregue === 'Não' ? 0 : pp.autorizacao, ficha_medica: d.ficha_entregue === 'Sim' ? 1 : d.ficha_entregue === 'Não' ? 0 : pp.ficha_medica };
+        autorizacao: d.autorizacao_entregue === 'Sim' ? 1 : d.autorizacao_entregue === 'Não' ? 0 : pp.autorizacao, ficha_medica: saude || d.ficha_entregue === 'Sim' ? 1 : d.ficha_entregue === 'Não' ? 0 : pp.ficha_medica };
       await DB.batch([
         DB.prepare(`INSERT INTO fichas (participante_id,clube_id,dados,completa,atualizado_por) VALUES (?,?,?,?,?) ON CONFLICT(participante_id) DO UPDATE SET dados=excluded.dados, completa=excluded.completa, atualizado_por=excluded.atualizado_por, atualizado_em=datetime('now','+1 hour')`).bind(pp.id, c.id, JSON.stringify(d), completa, u.nome),
         DB.prepare('UPDATE participantes SET nascimento=?, encarregado=?, telefone=?, autorizacao=?, ficha_medica=? WHERE id=?').bind(sync.nascimento, sync.encarregado, sync.telefone, sync.autorizacao, sync.ficha_medica, pp.id)]);
@@ -760,6 +1311,7 @@ ${ctx}`;
       if (M === 'GET') return json((await DB.prepare('SELECT * FROM pedidos WHERE clube_id=? ORDER BY id DESC LIMIT 50').bind(c.id).all()).results);
       if (M !== 'POST' || u.papel !== 'director' || u.clube_id !== c.id) throw new E('Só a direcção do clube faz pedidos', 403);
       const b = await body(), motivo = String(b.motivo || '').trim().slice(0, 300);
+      if (b.tipo !== 'retirar') throw new E('A lista do Campori está fechada: já não é possível pedir inclusões.');
       if (b.tipo === 'retirar') {
         const pp = await DB.prepare('SELECT * FROM participantes WHERE id=? AND clube_id=?').bind(+b.participante_id, c.id).first();
         if (!pp) throw new E('Acampante não encontrado');
@@ -775,6 +1327,7 @@ ${ctx}`;
     if (p[2] === 'remessas') {
       if (M === 'GET') return json((await DB.prepare('SELECT * FROM remessas WHERE clube_id=? ORDER BY id DESC LIMIT 30').bind(c.id).all()).results);
       if (M !== 'POST' || !escrever) throw new E('Sem permissão', 403);
+      if (fechado(env) && !missao) throw new E('O envio de reportes à Missão fechou na quarta-feira, 16/12, às 17h30.', 403);
       const ps = (await DB.prepare('SELECT id FROM participantes WHERE clube_id=? AND pago_transporte=1 AND transp_remessa IS NULL').bind(c.id).all()).results;
       if (!ps.length) throw new E('Não há transporte recolhido por reportar');
       const id = (await DB.prepare('INSERT INTO remessas (clube_id,n,valor,criado_por) VALUES (?,?,?,?)').bind(c.id, ps.length, ps.length * ev.transporte, u.nome).run()).meta.last_row_id;
@@ -804,15 +1357,26 @@ ${ctx}`;
       const b = await body(), F = ['nome', 'nascimento', 'telefone', 'encarregado', 'pago_inscricao', 'pago_transporte', 'autorizacao', 'ficha_medica', 'obs', 'desistiu', 'desist_motivo', ...(missao ? ['categoria'] : [])];
       const v = {}; for (const k of F) if (b[k] !== undefined) v[k] = k.startsWith('pago') || k === 'autorizacao' || k === 'ficha_medica' || k === 'desistiu' ? (+b[k] ? 1 : 0) : k === 'nascimento' ? dataISO(b[k]) : k === 'nome' ? limpaNome(b[k]) : String(b[k]).trim().slice(0, 300);
       if (v.categoria && !['Desbravador', 'Direção'].includes(v.categoria)) throw new E('Categoria inválida');
+      // excepção: só a Missão valida (ou anula) o transporte de uma pessoa à mão
+      if (missao && M === 'PUT' && b.transp_validado !== undefined) { v.transp_validado = +b.transp_validado ? 1 : 0; if (v.transp_validado) v.pago_transporte = 1; else v.transp_remessa = null; }
       // a inscrição foi confirmada pela Missão: o director não a altera
       if (v.pago_inscricao !== undefined && !missao) {
         const cur = M === 'PUT' ? await DB.prepare('SELECT pago_inscricao FROM participantes WHERE id=? AND clube_id=?').bind(+p[3], c.id).first() : null;
         if (cur && cur.pago_inscricao !== v.pago_inscricao && Object.keys(v).length === 1) throw new E('A inscrição é confirmada pela Missão: só a Missão pode alterar');
         delete v.pago_inscricao;
       }
+      // fecho de 16/12 às 17h30: transporte e nomes deixam de poder ser alterados por clubes/regionais
+      if (fechado(env) && !missao && M === 'PUT') {
+        const cur = await DB.prepare('SELECT nome, pago_transporte FROM participantes WHERE id=? AND clube_id=?').bind(+p[3], c.id).first();
+        if (cur) {
+          if (v.pago_transporte !== undefined && v.pago_transporte !== cur.pago_transporte) throw new E('Os pagamentos do transporte fecharam na quarta-feira, 16/12, às 17h30.');
+          if (v.nome !== undefined && v.nome !== cur.nome) throw new E('Os nomes já não podem ser alterados (sistema fechado a 16/12 às 17h30).');
+          if (v.desistiu === 1 && cur.pago_transporte) throw new E('Quem já pagou o transporte não pode ser marcado como desistente depois do fecho.');
+        }
+      }
       // desistência: o director marca e fica logo registada (sem reembolso)
       if (v.desistiu === 1) { v.desist_em = hoje(); v.desist_por = u.nome; v.desist_motivo = (v.desist_motivo || 'Outro').slice(0, 120); }
-      else if (v.desistiu === 0) { v.desist_em = null; v.desist_por = null; v.desist_motivo = ''; }
+      else if (v.desistiu === 0) throw new E('A lista do Campori está fechada: uma desistência é definitiva e não pode ser anulada.');
       else delete v.desist_motivo;
       // transporte já reportado à Missão: o director não o pode desmarcar; a Missão pode (anula também a validação)
       if (M === 'PUT' && v.pago_transporte === 0) {

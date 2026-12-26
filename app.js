@@ -1,6 +1,6 @@
 /* Campori — versão simples */
 'use strict';
-const VERSAO = '5.3.2';
+const VERSAO = '5.15';
 const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const IC = {
   painel: I('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -23,6 +23,10 @@ const IC = {
   editar: I('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
   tel: I('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
   ia: I('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7l1 2.5L15.5 10 13 11l-1 2.5L11 11l-2.5-1L11 9.5z"/>'),
+  actividade: I('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'),
+  embarque: I('<rect x="4" y="3" width="16" height="14" rx="2"/><path d="M4 11h16M8 21v-4M16 21v-4"/><circle cx="8" cy="14" r="1"/><circle cx="16" cy="14" r="1"/>'),
+  investidura: I('<circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/>'),
+  desafio: I('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/>'),
   lupa: I('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
   ok: I('<path d="M20 6 9 17l-5-5"/>'),
   print: I('<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'),
@@ -71,8 +75,11 @@ tema();
 
 // ---------- arranque / login ----------
 async function iniciar() {
+  if (location.hash.startsWith('#/registo')) return vRegisto();
   if (!S.token) return (await api('GET', '/estado').catch(() => ({ configurado: 1 }))).configurado ? vLogin() : vSetup();
-  try { S.me = await api('GET', '/me'); S.clubes = await api('GET', '/clubes'); } catch (e) { return; }
+  try { S.me = await api('GET', '/me'); S.clubes = S.me.user.convidada ? [] : await api('GET', '/clubes'); } catch (e) { return; }
+  if (S.me.user.convidada) { location.hash = '#/desafio'; render(); if (S.me.user.trocar_senha) setTimeout(() => mSenha(true), 300); return; }
+  mostrarDestaques();
   if (S.me.user.papel === 'director') api('GET', '/avisos').then((a) => { S.naoLidos = a.filter((x) => !x.lido_em).length; if (S.naoLidos) renderTudo(); }).catch(() => {});
   const g = +st.get('cs_clube');
   S.clube = papel() === 'director' ? S.me.user.clube_id : S.clubes.some((c) => c.id === g) ? g : null;
@@ -104,6 +111,23 @@ function vLogin() {
   ecraEntrada('Campori 2026', 'Desbravadores · MSC', '<label>Telefone ou e-mail</label><input name="l" autocomplete="username" inputmode="email" required><label>Senha</label><input name="s" type="password" autocomplete="current-password" required>',
     'Entrar', (f) => entrar(f.l, f.s), '<p class="sub" style="margin-top:14px;font-size:13px">Esqueceu a senha? Peça à Coordenação da Missão.</p>' + (instalada() ? '' : `<div style="margin-top:10px">${botaoInstalar('btn sec')}</div>`));
 }
+// ---------- auto-registo de regionais (link com código; a Missão aceita depois) ----------
+async function vRegisto() {
+  const c = new URLSearchParams(location.hash.split('?')[1] || '').get('c') || '';
+  let regs;
+  try { regs = (await api('GET', '/registo?c=' + encodeURIComponent(c))).regioes; }
+  catch (e) { $('#app').innerHTML = `<div class="login"><div class="card"><img class="logo" src="/logo.png" alt=""><h1>Link inválido</h1><p class="sub">${esc(e.message)}</p><a class="btn" href="/">Ir para a entrada</a></div></div>`; return; }
+  ecraEntrada('Registo de Regional', 'Campori 2026 · Desbravadores MSC<br>Preencha os seus dados. A Coordenação vai confirmar o seu acesso.',
+    `<label>Nome completo</label><input name="nome" required autocomplete="name"><label>Telefone (será o seu login)</label><input name="telefone" inputmode="tel" required placeholder="9XX XXX XXX">
+     <label>Região</label><select name="regiao_id" required><option value="">Escolha a sua região</option>${regs.map((r) => `<option value="${r.id}">${esc(r.nome)}</option>`).join('')}</select>
+     <label>Função</label><select name="funcao"><option value="regional">Regional</option><option value="vice">Vice-regional</option></select>
+     <label>Escolha uma senha (mín. 6)</label><input name="senha" type="password" minlength="6" required autocomplete="new-password"><label>Repita a senha</label><input name="senha2" type="password" minlength="6" required autocomplete="new-password">`,
+    'Enviar pedido', async (f) => {
+      if (f.senha !== f.senha2) throw new Error('As senhas não são iguais');
+      await api('POST', '/registo', { ...f, c });
+      $('#app').innerHTML = `<div class="login"><div class="card"><img class="logo" src="/logo.png" alt=""><h1>Pedido enviado ✅</h1><p class="sub">Obrigado, ${esc(f.nome.split(' ')[0])}! A Coordenação vai confirmar o seu acesso. Depois entre com o seu <b>telefone</b> e a <b>senha que escolheu</b>.</p><a class="btn" href="/">Ir para a entrada</a></div></div>`;
+    }, '<p class="sub" style="margin-top:14px;font-size:13px">Este registo é só para Regionais. Os directores recebem o acesso da Coordenação.</p>');
+}
 function vSetup() {
   ecraEntrada('Primeira configuração', 'Crie a conta da Coordenação da Missão.', '<label>Nome</label><input name="nome" required><label>E-mail</label><input name="email" type="email" required><label>Senha (mín. 6)</label><input name="senha" type="password" minlength="6" required>',
     'Criar e entrar', async (f) => { await api('POST', '/setup', f); await entrar(f.email, f.senha); });
@@ -115,18 +139,19 @@ const coord = () => S.me && papel() !== 'director';
 const lk = (x) => (coord() ? '#/clube/' + x : '#/' + x); // ligação para uma página do clube
 const rota = () => (location.hash.replace(/^#\/?/, '') || 'painel').split('/')[0];
 function abas() { // o Painel fica sempre ao centro da barra de baixo
+  if (S.me?.user.convidada) return [['desafio', 'Desafio']];
   return papel() === 'director'
     ? [['pessoas', 'Acampantes'], ['pais', 'Pais'], ['painel', 'Painel'], ['secretaria', 'Secretaria'], ['mais', 'Mais']]
     : [['visao', 'Clubes'], ['secretaria', 'Secretaria'], ['painel', 'Painel'], ['avisos', 'Avisos'], ['documentos', 'Documentos']];
 }
 const naBarra = (r, k) => r === k || (r === 'clube' && k === 'visao') || (papel() === 'director' && ['pagamentos', 'material', 'tarefas', 'avisos', 'documentos'].includes(r) && k === 'mais');
 let ultimaRota = '';
-const vistaAtual = () => { const r = rota(); return coord() ? (r === 'painel' ? V.geral : r === 'clube' ? V.clube : V[r] || V.geral) : r === 'secretaria' ? V.secClube : V[r] || V.painel; };
+const vistaAtual = () => { const r = rota(); if (S.me.user.convidada) return V.desafio; return coord() ? (r === 'painel' ? V.geral : r === 'clube' ? V.clube : V[r] || V.geral) : r === 'secretaria' ? V.secClube : V[r] || V.painel; };
 // redesenha só o conteúdo: sem tela em branco, mantém o scroll e o cursor
 async function refrescar(rede = true) {
   const main = $('#main'), y = scrollY, a = document.activeElement, id = a && a.id, pos = a && a.selectionStart;
   usarCache = !rede;
-  try { await vistaAtual()(main); } catch (e) { toast(e.message, 1); } finally { usarCache = false; }
+  try { await vistaAtual()(main); barraFecho(); } catch (e) { toast(e.message, 1); } finally { usarCache = false; }
   scrollTo(0, y);
   if (id && a.matches('input,textarea')) { const b = document.getElementById(id); if (b && b !== document.activeElement) { b.focus(); try { b.setSelectionRange(pos, pos); } catch {} } }
 }
@@ -138,17 +163,18 @@ function render() {
   ultimaRota = location.hash;
   const r = rota(), u = S.me.user, escuro = document.documentElement.dataset.tema === 'escuro';
   $('#app').innerHTML = `${navigator.onLine ? '' : '<div class="off">Sem internet</div>'}
-  <header class="top"><img class="logo" src="/logo.png" alt=""><div class="tt"><b>Maranata, ${esc(u.nome.split(' ')[0])}</b><small>${esc(S.me.clube?.nome || S.me.regiao?.nome || 'Coordenação da Missão')}</small></div>
-   ${coord() ? `<button class="ib" id="lp" title="Procurar">${IC.lupa}</button>` : `<button class="ib" id="sn" title="Avisos">${IC.sino}${S.naoLidos ? `<span class="dot">${S.naoLidos}</span>` : ''}</button>`}<button class="ib ia" id="bia" title="Assistente">${IC.ia}</button><button class="ib" id="bt" title="Tema">${escuro ? IC.sol : IC.lua}</button><button class="sair" id="bs">${IC.sair}<span>Sair</span></button></header>
-  <div class="wrap"><nav class="side">${[...abas()].sort((a, b) => (b[0] === 'painel') - (a[0] === 'painel')).map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}">${IC[k]}${n}</a>`).join('')}<a href="#" id="bia2" class="ia">${IC.ia}Assistente IA</a><div class="sep">v${VERSAO}</div></nav><main id="main"><div class="empty">A carregar…</div></main></div>
+  <header class="top"><img class="logo" src="/logo.png" alt=""><div class="tt"><b>Maranata, ${esc(u.nome.split(' ')[0])}</b><small>${esc(S.me.user.missao_nome || S.me.clube?.nome || S.me.regiao?.nome || 'Coordenação da Missão')}</small></div>
+   ${papel() === 'missao' ? `<a class="ib act-m" href="#/actividade" title="Actividade">${IC.actividade}</a>` : ''}${coord() ? `<button class="ib" id="lp" title="Procurar">${IC.lupa}</button>` : `<button class="ib" id="sn" title="Avisos">${IC.sino}${S.naoLidos ? `<span class="dot">${S.naoLidos}</span>` : ''}</button>`}<button class="ib ia" id="bia" title="Assistente">${IC.ia}</button><button class="ib" id="bt" title="Tema">${escuro ? IC.sol : IC.lua}</button><button class="sair" id="bs">${IC.sair}<span>Sair</span></button></header>
+  <div class="wrap"><nav class="side">${[...abas()].sort((a, b) => (b[0] === 'painel') - (a[0] === 'painel')).map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}">${IC[k]}${n}</a>`).join('')}${coord() && !u.convidada ? `<a href="#/desafio" class="${r === 'desafio' ? 'on' : ''}">${IC.desafio}Desafio</a>` : ''}${coord() && !u.convidada ? `<a href="#/embarque" class="${r === 'embarque' ? 'on' : ''}">${IC.embarque}Embarque</a>` : ''}${coord() && !u.convidada ? `<a href="#/investidura" class="${r === 'investidura' ? 'on' : ''}">${IC.investidura}Investidura</a>` : ''}${papel() === 'missao' ? `<a href="#/actividade" class="${r === 'actividade' ? 'on' : ''}">${IC.actividade}Actividade</a>` : ''}<a href="#" id="bia2" class="ia">${IC.ia}Assistente IA</a><div class="sep">v${VERSAO}</div></nav><main id="main"><div class="empty">A carregar…</div></main></div>
   <nav class="nav">${abas().map(([k, n]) => `<a href="#/${k}" class="${naBarra(r, k) ? 'on' : ''}${k === 'painel' ? ' centro' : ''}">${k === 'painel' ? `<span class="bola">${IC[k]}</span>` : IC[k]}${n}</a>`).join('')}</nav>`;
   $('#bs').onclick = () => sair();
+  if (u.convidada) ['#bia', '#bia2', '#lp'].forEach((k) => $(k) && ($(k).style.display = 'none'));
   if ($('#lp')) $('#lp').onclick = mProcurar;
   $('#bia').onclick = mAssistente; $('#bia2').onclick = (e) => { e.preventDefault(); mAssistente(); };
   if ($('#sn')) $('#sn').onclick = () => (location.hash = '#/avisos');
   $('#bt').onclick = () => { st.set('cs_tema', escuro ? 'claro' : 'escuro'); tema(); renderTudo(); };
   const main = $('#main');
-  vistaAtual()(main).catch((e) => (main.innerHTML = `<div class="alert">${esc(e.message)}</div>`));
+  vistaAtual()(main).then(barraFecho).catch((e) => (main.innerHTML = `<div class="alert">${esc(e.message)}</div>`));
   scrollTo(0, 0);
 }
 addEventListener('hashchange', render); addEventListener('online', renderTudo); addEventListener('offline', renderTudo);
@@ -170,7 +196,7 @@ V.painel = async (el) => {
   if (!S.clube) return (el.innerHTML = '<div class="empty">Ainda não há clubes.</div>');
   const d = await api('GET', `/c/${S.clube}/painel`), m = d.m, ev = d.evento, f = dias(d.hoje, ev.inicio);
   const txt = `*${ev.nome}*\nClube ${d.clube.nome}\n\n👥 ${m.vao} acampantes (${m.vao_dbv} desbravadores, ${m.vao_dir} direcção)${m.desist ? `\n🚫 ${m.desist} desistiram` : ''}\n💰 ${m.pagos} de ${m.vao} com tudo pago (${kz(m.recebido)} de ${kz(m.devido)})\n🎒 Material individual ${m.pct_material}%\n📄 Sem autorização: ${m.sem_aut} · Sem ficha médica: ${m.sem_ficha}\n✅ Checklist ${m.feitas}/${m.total}\n⏳ Faltam ${f} dias`;
-  el.innerHTML = `<div class="print-h"><b>${esc(ev.nome)}</b> — ${esc(d.clube.nome)} — ${dt(d.hoje)}</div>${coord() ? '' : `<h1>${esc(d.clube.nome)}</h1><p class="sub">${esc(d.clube.regiao)}</p>`}${ro()}
+  el.innerHTML = `<div class="print-h"><b>${esc(ev.nome)}</b> — ${esc(d.clube.nome)} — ${dt(d.hoje)}</div>${coord() ? '' : `<a class="alert dsf" href="#/desafio">🏆 <b>Desafio entre Missões</b>: veja que desbravadores do seu clube vão representar a região.</a><h1>${esc(d.clube.nome)}</h1><p class="sub">${esc(d.clube.regiao)}</p>`}${ro()}
   <div class="card hero"><small>${f >= 0 ? 'Dias até à partida' : 'Campori a decorrer'}</small><div class="big">${Math.max(0, f)}</div><small>${esc(ev.local)} · ${dt(ev.inicio)} a ${dt(ev.fim)}</small>
    <div class="marcos">${[['Cobrar aos membros', ev.prazo_cobranca], ['Pagar transporte', ev.prazo_transporte], ['Partida', ev.inicio]].map(([n, x]) => { const k = dias(d.hoje, x); return `<div class="marco ${k < 0 ? 'feito' : k <= 7 ? 'perto' : ''}"><b>${dt(x)}</b>${n}</div>`; }).join('')}</div></div>
   <h2>Alertas</h2>${m.alertas.length ? m.alertas.map((a) => `<div class="alert">⚠️ ${esc(a)}</div>`).join('') : '<div class="alert ok">✅ Tudo em ordem.</div>'}
@@ -186,6 +212,7 @@ V.painel = async (el) => {
   ${d.proximas.length ? `<h2>A seguir na checklist</h2><div class="list">${d.proximas.map((t) => { const k = dias(d.hoje, t.prazo); return `<a class="row" href="${lk('tarefas')}" style="text-decoration:none"><div class="t"><b>${esc(t.titulo)}</b></div><span class="tag ${k < 0 ? 'no' : k <= 7 ? 'w' : 'b'}">${k < 0 ? 'Atrasada' : dt(t.prazo)}</span></a>`; }).join('')}</div>` : ''}
   <div class="acts noprint"><a class="btn green" target="_blank" rel="noopener" href="${wa('', txt)}">${IC.wa} Partilhar no WhatsApp</a></div>`;
   if ($('#lc')) $('#lc').onclick = (e) => { e.preventDefault(); mContrib(); };
+  if (!coord()) bannerTransporte(el);
 };
 
 // ---------- ACAMPANTES ----------
@@ -195,6 +222,17 @@ const estT = (p) => (!p.pago_transporte ? 0 : p.transp_validado ? 3 : p.transp_r
 const ROT_T = ['por pagar', 'recolhido', 'reportado', 'validado'];
 const tagT = (p, a) => { const e = estT(p); return `<button class="tag ${['no', 'ok', 'w', 'ok'][e]}" ${a}>${['✗', '✓', '⏳', '✓✓'][e]} Transporte${e ? ' · ' + ROT_T[e] : ''}</button>`; };
 // marcar/desmarcar um pagamento ou documento: muda na hora, grava por trás; se falhar volta atrás
+const fechou = () => Date.now() >= Date.parse(S.me?.fecho || '2026-12-16T16:30:00Z');
+// contagem decrescente até ao fecho (para todos)
+function barraFecho() {
+  if (S.me?.user.convidada) return;
+  const f = Date.parse(S.me?.fecho || '2026-12-16T16:30:00Z');
+  const txt = () => { const d = f - Date.now(); if (d <= 0) return '🔒 Transporte, reportes e nomes <b>fechados</b> desde 16/12 às 17h30'; const t = Math.floor(d / 1000), D = Math.floor(t / 86400), H = Math.floor((t % 86400) / 3600), Mi = Math.floor((t % 3600) / 60), Se = t % 60;
+    return `⏳ Transporte, reportes e nomes fecham em <b>${D ? D + 'd ' : ''}${String(H).padStart(2, '0')}h ${String(Mi).padStart(2, '0')}m ${String(Se).padStart(2, '0')}s</b> · 16/12 às 17h30`; };
+  let b = document.getElementById('cdf'); if (!b) { b = document.createElement('div'); b.id = 'cdf'; const m = $('#main'); if (m) m.prepend(b); else return; }
+  b.className = fechou() ? 'cdf on' : 'cdf'; b.innerHTML = txt();
+  clearInterval(window._cdf); window._cdf = setInterval(() => { const x = document.getElementById('cdf'); if (!x) return clearInterval(window._cdf); x.innerHTML = txt(); x.className = fechou() ? 'cdf on' : 'cdf'; }, 1000);
+}
 async function alterna(p, b, pinta) {
   if (!pode()) return;
   const antes = JSON.parse(JSON.stringify(p)); let url = `/c/${S.clube}/participantes/${p.id}`, corpo;
@@ -202,7 +240,16 @@ async function alterna(p, b, pinta) {
     const k = b.dataset.k;
     if (k === 'pago_transporte' && p.transp_remessa != null && !missao()) return toast('Transporte já reportado à Missão: só a Missão pode alterar', 1);
     if (k === 'pago_inscricao' && !missao()) return toast('A inscrição é confirmada pela Missão: só a Missão pode alterar', 1);
+    if (k === 'pago_transporte' && fechou() && !missao()) return toast('Os pagamentos do transporte fecharam a 16/12 às 17h30', 1);
     if (p.desistiu) return toast('Esta pessoa desistiu. Abra o nome para anular a desistência.', 1);
+    if (k === 'pago_transporte' && fechou() && missao()) {
+      // depois do fecho, a Missão só pode validar (ou anular) à mão, como excepção
+      const v = p.transp_validado ? 0 : 1;
+      if (!confirm(v ? `Excepção da Missão: validar à mão o transporte de ${p.nome} (${kz(S.me.evento.transporte)})?` : `Anular a validação do transporte de ${p.nome}?`)) return;
+      p.transp_validado = v; if (v) p.pago_transporte = 1; else p.transp_remessa = null;
+      pinta(p); try { await api('PUT', url, { transp_validado: v }); } catch (er) { Object.assign(p, antes); pinta(p); toast(er.message, 1); }
+      return;
+    }
     p[k] = p[k] ? 0 : 1; if (k === 'pago_transporte' && !p[k]) { p.transp_remessa = null; p.transp_validado = 0; }
     corpo = { [k]: p[k] };
   } else {
@@ -234,7 +281,7 @@ V.pessoas = async (el) => {
   <div class="tools"><input type="search" id="bp" placeholder="Procurar acampante, encarregado ou telefone…" value="${esc(buscaP)}" autocomplete="off"></div>
   <div class="chips">${Object.entries(F).map(([k, [n, f]]) => `<button data-f="${k}" class="${filtro === k ? 'on' : ''}">${n} (${ps.filter(f).length})</button>`).join('')}</div>
   <div class="list" id="lst">${l.map(linha).join('') || '<div class="empty">Ninguém aqui.</div>'}</div>
-  <div class="acts noprint">${ed ? `<button class="btn gold" id="ct">💰 Contribuições do clube (${ks.length})</button>` : ''}${missao() ? `<button class="btn sec" id="il">${IC.csv} Importar lista</button>` : ''}${papel() === 'director' ? '<button class="btn sec" id="pi">➕ Pedir inclusão à Missão</button>' : ''}<button class="btn sec" onclick="print()">${IC.print} Imprimir</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
+  <div class="acts noprint">${ed ? `<button class="btn gold" id="ct">💰 Contribuições do clube (${ks.length})</button>` : ''}${missao() ? `<button class="btn sec" id="il">${IC.csv} Importar lista</button>` : ''}${papel() === 'director' ? '<div class="alert" style="margin-top:10px">🔒 <b>Lista fechada.</b> Já não é possível pedir inclusões, e as desistências são definitivas.</div>' : ''}<button class="btn sec" onclick="imprimirPagina()">${IC.print} Imprimir</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
   el.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filtro = b.dataset.f; redesenhar(); }));
   const lst = $('#lst', el); $('#bp', el).oninput = (e) => { buscaP = e.target.value; filtraLinhas(lst, buscaP); }; if (buscaP) filtraLinhas(lst, buscaP);
   lst.onclick = (e) => { const r = e.target.closest('.row[data-id]'); if (!r) return; const p = ps.find((x) => x.id === +r.dataset.id), b = e.target.closest('[data-k],[data-c]');
@@ -244,7 +291,6 @@ V.pessoas = async (el) => {
     ps.map((p) => [p.nome, p.desistiu ? 'Desistiu (' + (p.desist_motivo || 'Outro') + ')' : 'Vai', p.categoria, p.encarregado, p.telefone, p.pago_inscricao ? 'Pago' : 'Não', ['Não', 'Recolhido', 'Reportado à Missão', 'Validado pela Missão'][estT(p)], ...ks.map((k) => (!valorK(k, p) ? '—' : p.pagas.includes(k.id) ? 'Pago' : 'Não')), p.autorizacao ? 'Sim' : 'Não', p.ficha_medica ? 'Sim' : 'Não', deve(p, ks), p.obs])));
   if ($('#ct')) $('#ct').onclick = mContrib;
   if ($('#il')) $('#il').onclick = mImportarLista;
-  if ($('#pi')) $('#pi').onclick = () => mPedido({ tipo: 'incluir' });
   if (destaque) { const r = el.querySelector(`.row[data-id="${destaque}"]`); destaque = 0; if (r) { r.classList.add('destaque'); setTimeout(() => r.scrollIntoView({ block: 'center' }), 50); } }
   api('GET', `/c/${S.clube}/pedidos`).then((pd) => { const h = $('#pd'); if (!h || !pd.length) return; const E = { pendente: ['w', 'Pendente'], aceite: ['ok', 'Aceite'], recusado: ['no', 'Recusado'] };
     h.innerHTML = `<div class="card" style="margin-bottom:12px"><b>Pedidos à Missão</b>${pd.slice(0, 6).map((x) => `<div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:14px"><span>${x.tipo === 'incluir' ? '➕ Incluir' : '➖ Retirar'} <b>${esc(x.nome)}</b>${x.resposta ? `<br><small style="color:var(--mut)">${esc(x.resposta)}</small>` : ''}</span><span class="tag ${E[x.estado][0]}">${E[x.estado][1]}</span></div>`).join('')}</div>`; }).catch(() => {});
@@ -255,7 +301,7 @@ async function mPessoa(p, ks) {
   const its = await api('GET', `/c/${S.clube}/itens`);
   const ck = (n, l, on, v = '') => `<label class="ck"><input type="checkbox" name="${n}" ${v ? `value="${v}"` : ''} ${on ? 'checked' : ''}> ${esc(l)}</label>`;
   modal(`<h3>${p.id ? 'Editar acampante' : 'Novo acampante'}</h3><form id="f">
-   <label>Nome completo</label><input name="nome" value="${esc(p.nome)}" required>
+   <label>Nome completo</label><input name="nome" value="${esc(p.nome)}" required ${fechou() && !missao() ? 'readonly title="Nomes fechados desde 16/12 às 17h30"' : ''}>
    <div class="fl"><div><label>Categoria</label><select name="categoria" ${missao() ? '' : 'disabled'}>${['Desbravador', 'Direção'].map((c) => `<option ${p.categoria === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
    <div><label>Data de nascimento</label><input name="nascimento" type="date" value="${esc(p.nascimento)}"></div></div>
    <label>Telefone ${p.categoria === 'Direção' ? '' : 'do encarregado'}</label><input name="telefone" inputmode="tel" value="${esc(p.telefone)}">
@@ -265,7 +311,7 @@ async function mPessoa(p, ks) {
    <label>Documentos</label><div class="fl">${ck('autorizacao', 'Autorização dos pais', p.autorizacao)}${ck('ficha_medica', 'Ficha médica', p.ficha_medica)}</div>
    <label>Material que já tem</label><div class="fl">${its.map((i) => ck('itens', i.nome, p.itens.includes(i.id), i.id)).join('')}</div>
    <label>Observações (alergias, medicação…)</label><textarea name="obs">${esc(p.obs)}</textarea>
-   <div class="acts">${p.id && pode() ? (p.desistiu ? '<button type="button" class="btn sec" id="und">↩︎ Anular desistência</button>' : '<button type="button" class="btn sec" id="des">🚫 Marcar desistência</button>') : ''}${p.id && missao() ? '<button type="button" class="btn red" id="del">Retirar</button>' : ''}${p.id && papel() === 'director' ? '<button type="button" class="btn sec" id="pr">Pedir para retirar</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
+   <div class="acts">${p.id && pode() ? (p.desistiu ? '<span class="sub">🔒 Desistência definitiva</span>' : fechou() && !missao() && p.pago_transporte ? '<span class="sub">Transporte pago: já não pode desistir</span>' : '<button type="button" class="btn sec" id="des">🚫 Marcar desistência</button>') : ''}${p.id && missao() ? '<button type="button" class="btn red" id="del">Retirar</button>' : ''}${p.id && papel() === 'director' ? '<button type="button" class="btn sec" id="pr">Pedir para retirar</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
     if ($('#del', m)) $('#del', m).onclick = async () => { if (!confirm(`Retirar ${p.nome}? O total de inscritos do clube desce 1.`)) return; try { await api('DELETE', `/c/${S.clube}/participantes/${p.id}`); fechar(); toast('Retirado'); render(); } catch (er) { toast(er.message, 1); } };
     if ($('#pr', m)) $('#pr', m).onclick = () => mPedido({ tipo: 'retirar', participante_id: p.id, nome: p.nome });
     if ($('#des', m)) $('#des', m).onclick = () => mDesistencia(p);
@@ -280,7 +326,7 @@ async function mPessoa(p, ks) {
   });
 }
 function mDesistencia(p) {
-  modal(`<h3>Marcar desistência</h3><p class="sub"><b>${esc(p.nome)}</b> deixa de contar como acampante, mas fica no historial do clube. <b>Não há reembolso</b> do que já foi pago. Pode anular depois, se a pessoa voltar.</p>
+  modal(`<h3>Marcar desistência</h3><p class="sub"><b>${esc(p.nome)}</b> deixa de contar como acampante, mas fica no historial do clube. <b>Não há reembolso</b> do que já foi pago. <b>Atenção: a lista está fechada e a desistência é definitiva. A pessoa não poderá voltar a ser incluída.</b></p>
    <form id="f"><label>Motivo</label><div class="chips" id="mt">${MOTIVOS.map((x, i) => `<button type="button" data-m="${esc(x)}" class="${i === 0 ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
    <label>Detalhe (opcional)</label><input name="nota" maxlength="80" placeholder="Ex.: a família não conseguiu pagar o transporte">
    <div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn red">Confirmar desistência</button></div></form>`, (m) => {
@@ -522,7 +568,7 @@ V.visao = async (el) => {
    <select id="fa"><option value="">Todos os clubes</option>${ALERTAS.map(([k, t]) => `<option value="${k}" ${alertaF === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
   <div class="list" id="lst">${!f.length ? `<div class="empty">${reg || alertaF ? 'Nenhum clube com estes filtros.' : 'Sem clubes.'}</div>` : agrupa ? [...new Set(f.map((c) => c.regiao))].sort().map((r) => { const cs = f.filter((c) => c.regiao === r), sr = (k) => cs.reduce((a, c) => a + c[k], 0), na = cs.filter((c) => c.alertas.length).length;
     return `<details class="grp"><summary><div class="t"><b>${esc(r)}</b><small>${cs.length} clube(s) · ${oficiais(cs).of} inscritos · pago ${pct(sr('recebido'), sr('devido'))}%</small></div>${na ? `<span class="tag no">⚠️ ${na}</span>` : '<span class="tag ok">✓</span>'}</summary><div class="list">${cs.map(linhaClube).join('')}</div></details>`; }).join('') : f.map(linhaClube).join('')}</div>
-  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn gold" id="dpc">🩺 Documentos por clube</button><button class="btn sec" id="rgs">Regionais</button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
+  <div class="acts noprint"><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button><button class="btn sec" id="exa">${IC.csv} Excel de todos os acampantes</button><button class="btn sec" id="pds">📨 Pedidos</button><button class="btn sec" id="rms">🚌 Transporte</button>${M ? '<button class="btn gold" id="im">Importar clubes</button><button class="btn gold" id="ia">Importar acampantes (todos os clubes)</button><button class="btn gold" id="ic">Importar contactos dos directores</button><button class="btn gold" id="al">🔑 Acessos em lote</button><button class="btn gold" id="dpc">🩺 Documentos por clube</button><button class="btn gold" id="act">🟢 Actividade</button><button class="btn sec" id="rgs">Regionais<span id="rgn"></span></button><button class="btn sec" id="cdn">Coordenação</button>' : ''}</div>`;
   const grp = () => el.querySelectorAll('details.grp').forEach((d) => { d.open = !!busca; d.style.display = busca && !d.querySelector('.row.clube:not([hidden])') ? 'none' : ''; });
   $('#bu').oninput = (e) => { busca = e.target.value; filtraLinhas($('#lst'), busca); grp(); };
   if (busca) { filtraLinhas($('#lst'), busca); grp(); }
@@ -531,7 +577,12 @@ V.visao = async (el) => {
   $('#ex').onclick = () => baixar('clubes_campori.csv', csv(['Região', 'Clube', 'Director (contacto)', 'Telefone', 'Acampantes', 'Desbravadores', 'Direcção', 'Desistiram', 'Vão', 'Tudo pago', '% pago', 'Sem autorização', 'Sem ficha', '% material', 'Checklist', 'Alertas'], f.map((c) => [c.regiao, c.nome, c.ct_nome, c.ct_tel, c.n, c.dbv, c.dir, c.desist, c.vao, c.pagos, c.pct_pago, c.sem_aut, c.sem_ficha, c.pct_material, `${c.feitas}/${c.total}`, c.alertas.join(' | ')])));
   el.querySelectorAll('.row[data-id]').forEach((r) => (r.onclick = (e) => { if (e.target.closest('a,button')) return; S.clube = +r.dataset.id; st.set('cs_clube', S.clube); location.hash = '#/clube/painel'; }));
   el.querySelectorAll('[data-dir]').forEach((b) => (b.onclick = () => mAcesso(ls.find((c) => c.id === +b.dataset.dir))));
-  if (M) { $('#dpc').onclick = () => mDocsPorClube(ls); $('#al').onclick = () => mAcessosLote(ls); $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
+  if (M) { api('GET', '/registos').then((r) => { if (r.pedidos.length && $('#rgn')) { $('#rgn').innerHTML = ` · <b style="color:var(--red)">📝 ${r.pedidos.length} pedido(s)</b>`; } }).catch(() => {}); $('#act').onclick = () => (location.hash = '#/actividade'); $('#dpc').onclick = () => mDocsPorClube(ls); $('#al').onclick = () => mAcessosLote(ls); $('#im').onclick = mImportar; $('#rgs').onclick = mRegionais; $('#cdn').onclick = mCoordenacao; $('#ic').onclick = mImportarContactos; $('#ia').onclick = mImportarTodos; }
+  $('#exa').onclick = async () => { try { const L = await api('GET', '/acampantes');
+    const tr = (x) => (x.transp_validado ? 'Validado pela Missão' : x.transp_remessa ? 'Reportado à Missão' : x.pago_transporte ? 'Recolhido no clube' : 'Não pago');
+    baixar('acampantes_todos_campori.csv', csv(['Nº', 'Região', 'Clube', 'Nome', 'Categoria', 'Data de nascimento', 'Idade', 'Situação', 'Motivo da desistência', 'Inscrição', 'Transporte'],
+      L.map((x, i) => [i + 1, x.regiao, x.clube, x.nome, x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção', x.nascimento || '', idade(x.nascimento) ?? '', x.desistiu ? 'Desistiu' : 'Vai ao Campori', x.desistiu ? (x.desist_motivo || '') : '', x.pago_inscricao ? 'Paga' : 'Não paga', tr(x)])));
+    toast(`${L.length} acampantes exportados`); } catch (e) { toast(e.message, 1); } };
   $('#pds').onclick = mPedidos; if ($('#vp')) $('#vp').onclick = mPedidos; $('#rms').onclick = mRemessas; if ($('#vr')) $('#vr').onclick = mRemessas;
   el.insertAdjacentHTML('beforeend', `<p class="sub noprint" style="text-align:center;margin-top:18px">${instalada() ? '' : '<a href="#" onclick="event.preventDefault();mInstalar()">📲 Instalar a app</a> · '}<a href="#" id="cs">Trocar a minha senha</a></p>`);
   $('#cs', el).onclick = (e) => { e.preventDefault(); mSenha(false); };
@@ -568,7 +619,7 @@ V.pagamentos = async (el) => {
     <div class="card kpi gold"><small>Reportado, à espera</small><b>${T.rep}</b><i>${kz(T.rep * T.t)}</i></div>
     <div class="card kpi green"><small>Validado pela Missão</small><b>${T.val}</b><i>${kz(T.val * T.t)}</i></div>
     <div class="card kpi red"><small>Por reportar</small><b>${T.rec}</b><i>${kz(T.rec * T.t)}</i></div></div>
-   ${T.rec && dirOuMissao ? `<div class="acts" style="margin-top:8px"><button class="btn gold" id="rp">📤 Reportar à Missão: ${T.rec} pessoa(s) · ${kz(T.rec * T.t)}</button></div>` : ''}
+   ${T.rec && dirOuMissao && (missao() || !fechou()) ? `<div class="acts" style="margin-top:8px"><button class="btn gold" id="rp">📤 Reportar à Missão: ${T.rec} pessoa(s) · ${kz(T.rec * T.t)}</button></div>` : ''}
    ${rs.length ? `<div class="list" style="margin-top:8px">${rs.slice(0, 5).map((x) => `<div class="row" style="cursor:default"><div class="t"><b>${x.n} pessoa(s) · ${kz(x.valor)}</b><small>Reportado a ${dt(x.criado_em.slice(0, 10))}${x.estado === 'validada' ? ` · validadas ${x.n_validados}` : ''}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div><span class="tag ${ER[x.estado][0]}">${ER[x.estado][1]}</span></div>`).join('')}</div>` : ''}
    <p class="sub" style="margin:8px 0 0">Depois de reportar, a Missão pede o comprovativo pelo WhatsApp e valida. Só o que for validado conta como pago na Missão.</p></div>
   <h2>Quem pagou o quê</h2>
@@ -599,12 +650,12 @@ V.pagamentos = async (el) => {
 async function mRemessas() {
   const rs = await api('GET', '/remessas'), M = missao(), pend = rs.filter((x) => x.estado === 'pendente'), feitas = rs.filter((x) => x.estado !== 'pendente');
   const ER = { validada: ['ok', 'Validada'], recusada: ['no', 'Recusada'] };
-  modal(`<h3>Transporte reportado pelos clubes</h3><p class="sub">Peça o comprovativo pelo WhatsApp e valide. Desmarque quem não estiver no comprovativo: essas pessoas voltam para o clube como "recolhido".</p>
+  modal(`<h3>Transporte reportado pelos clubes</h3>${fechou() ? `<div class="alert">🔒 <b>Prazo terminado (16/12, 17h30).</b> Os reportes por validar foram recusados automaticamente e voltaram aos clubes. Excepções: a Missão valida à mão, na lista do clube, tocando no transporte da pessoa.</div>` : `<p class="sub">Peça o comprovativo pelo WhatsApp e valide. Desmarque quem não estiver no comprovativo: essas pessoas voltam para o clube como "recolhido".</p>`}
    ${pend.map((x) => `<div class="card" style="margin-top:10px" data-r="${x.id}"><b>${esc(x.clube)}</b><br><small class="sub">${esc(x.regiao)} · reportado a ${dt(x.criado_em.slice(0, 10))} por ${esc(x.criado_por || '')}</small>
      <p style="margin:6px 0"><b>${x.n} pessoa(s) · ${kz(x.valor)}</b></p>
      <details><summary>Ver nomes</summary>${x.pessoas.map((p) => `<label class="ck"><input type="checkbox" value="${p.id}" checked ${M ? '' : 'disabled'}> ${esc(p.nome)} <small>(${p.categoria})</small></label>`).join('')}</details>
      <div class="acts">${x.dir_tel ? `<a class="btn green sm" target="_blank" rel="noopener" href="${wa(x.dir_tel, `Maranata${x.dir_nome ? ', ' + x.dir_nome.split(' ')[0] : ''}! Recebemos na app o reporte do transporte do clube ${x.clube}: ${x.n} pessoa(s), ${kz(x.valor)}. Por favor envie-nos o comprovativo do pagamento.`)}">${IC.wa} Pedir comprovativo</a>` : '<span class="sub">Sem contacto do director</span>'}
-      ${M ? `<button class="btn red sm" data-rec="${x.id}">Recusar</button><button class="btn sm" data-val="${x.id}">Validar</button>` : ''}</div></div>`).join('') || '<div class="alert ok">✅ Nada à espera de validação.</div>'}
+      ${M && !fechou() ? `<button class="btn red sm" data-rec="${x.id}">Recusar</button><button class="btn sm" data-val="${x.id}">Validar</button>` : ''}</div></div>`).join('') || '<div class="alert ok">✅ Nada à espera de validação.</div>'}
    ${feitas.length ? `<h3 style="margin-top:16px">Tratadas nos últimos 30 dias</h3><div class="list">${feitas.map((x) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(x.clube)}</b><small>${x.estado === 'validada' ? `${x.n_validados} de ${x.n} validadas` : `${x.n} pessoa(s)`} · ${dt(x.validado_em.slice(0, 10))} · ${esc(x.validado_por || '')}${x.nota ? ' · ' + esc(x.nota) : ''}</small></div><span class="tag ${ER[x.estado][0]}">${ER[x.estado][1]}</span></div>`).join('')}</div>` : ''}
    <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
     m.querySelectorAll('[data-val]').forEach((b) => (b.onclick = async () => { const c = m.querySelector(`[data-r="${b.dataset.val}"]`), fora = [...c.querySelectorAll('input[type=checkbox]:not(:checked)')].map((x) => +x.value);
@@ -646,11 +697,289 @@ function mAssistente() {
 
 // ===================== MAIS (director) =====================
 V.mais = async (el) => {
-  const L = [['pagamentos', 'Pagamentos', 'Quem pagou o quê · transporte'], ['material', 'Material', 'Quem tem o quê'], ['tarefas', 'Checklist', 'Preparação do clube'], ['avisos', 'Avisos', 'Da Missão e da Região'], ['documentos', 'Documentos', 'Regulamento e outros']];
-  el.innerHTML = `<h1>Mais</h1><div class="mais">${L.map(([k, n, d]) => `<a href="#/${k}">${IC[k]}${n}<br><small style="color:var(--mut);font-weight:400">${d}</small></a>`).join('')}
+  const L = [['desafio', 'Desafio entre Missões', 'Provas do Campori · inscrições'], ['pagamentos', 'Pagamentos', 'Quem pagou o quê · transporte'], ['material', 'Material', 'Quem tem o quê'], ['tarefas', 'Checklist', 'Preparação do clube'], ['avisos', 'Avisos', 'Da Missão e da Região'], ['documentos', 'Documentos', 'Regulamento e outros']];
+  if (S.me.user.papel === 'missao') L.unshift(['actividade', 'Actividade', 'Quem está a usar a app']);
+  el.innerHTML = `<h1>Mais</h1><div class="mais">${L.map(([k, n, d]) => `<a href="#/${k}">${IC[k] || '<span style="font-size:22px;display:block;line-height:24px">🟢</span>'}${n}<br><small style="color:var(--mut);font-weight:400">${d}</small></a>`).join('')}
    <a href="#" id="cs">${IC.sair}Trocar senha<br><small style="color:var(--mut);font-weight:400">${esc(S.me.user.login)}</small></a>
    ${instalada() ? '' : `<a href="#" class="inst" onclick="event.preventDefault();mInstalar()"><span style="font-size:22px;display:block;line-height:24px">📲</span>Instalar a app<br><small style="color:var(--mut);font-weight:400">Ícone no ecrã do telemóvel</small></a>`}</div>`;
   $('#cs').onclick = (e) => { e.preventDefault(); mSenha(false); };
+};
+
+// ===================== DESAFIO ENTRE MISSÕES: cada região indica os seus participantes =====================
+V.desafio = async (el) => {
+  const M = missao(), dir = papel() === 'director', conv = S.me.user.convidada;
+  const d = await api('GET', '/desafio' + (M ? '?m=' + (S.dsfM || 'msc') : '')), msc = d.m === 'msc';
+  const fimTxt = new Date(d.fim).toLocaleString('pt-PT', { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Luanda' });
+  const meus = dir ? d.provas.flatMap((x) => x.inscritos.filter((i) => i.clube_id === S.me.user.clube_id).map((i) => ({ ...i, provaNome: x.nome }))) : [];
+  const anos = (i) => i.idade ?? idade(i.nascimento);
+  const podeTirar = (x, i) => x.pode && (!dir || i.por_id === S.me.user.id) && (!x.clube || M || conv || i.regiao === S.me.regiao?.nome);
+  const card = (x) => {
+    const n = x.inscritos.length, cheio = n >= x.vagas;
+    const quem = x.clube ? (msc ? 'Clubes · vagas para a MSC toda, por ordem de chegada' : 'Clubes') : x.lider ? 'Membros da direcção com conhecimentos de saúde' : x.sexo ? (x.sexo === 'M' ? 'Só meninos' : 'Só meninas') : 'Desbravadores';
+    return `<div class="card dsc" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap">
+      <div><b style="font-size:16px">${esc(x.nome)}</b><div class="sub" style="margin:2px 0 0">${M && msc && x.regiao ? `Região ${esc(x.regiao)} · ` : ''}${quem}${x.foto ? ' · 📷 com foto' : ''}</div></div>
+      <span class="tag ${cheio ? 'ok' : n ? 'w' : ''}" style="font-size:13px">${n} de ${x.vagas} ${x.clube ? 'clube(s)' : 'vagas'}</span></div>
+      <div class="bar" style="margin:8px 0"><span style="width:${Math.min(100, (100 * n) / x.vagas)}%"></span></div>
+      ${x.titulo ? `<div class="sub" style="margin:4px 0">${x.grupo ? `<b>Grupo:</b> ${esc(x.info.grupo || '—')} · ` : ''}<b>${esc(x.titulo)}:</b> ${esc(x.info.titulo || '—')} ${x.pode ? `<a href="#" data-tit="${x.id}">✏️ editar</a>` : ''}</div>` : ''}
+      ${n ? `<table><tbody>${x.inscritos.map((i, k) => `<tr><td style="width:28px">${k + 1}</td>
+        ${x.foto ? `<td style="width:52px">${i.foto ? `<img data-foto="${i.id}" class="dft" alt="">` : x.pode ? `<button class="btn sec sm" data-fup="${i.id}" title="Pôr foto">📷</button>` : '<span class="dft vazio">—</span>'}</td>` : ''}
+        <td><b>${esc(i.nome)}</b><br><small style="color:var(--mut)">${x.clube ? esc(i.regiao || '') : `${esc(i.clube || '')}${i.sexo ? ` · ${i.sexo === 'M' ? 'Masc.' : 'Fem.'}` : ''}${anos(i) != null ? ` · ${anos(i)} anos` : ''}`}${i.obs ? ` · ${esc(i.obs)}` : ''}</small></td>
+        <td style="text-align:right;white-space:nowrap">${x.foto && i.foto && x.pode ? `<button class="btn sec sm" data-fup="${i.id}" title="Trocar foto">📷</button> ` : ''}${podeTirar(x, i) ? `<button class="btn red sm" data-rm="${i.id}" data-nm="${esc(i.nome)}">Tirar</button>` : ''}</td></tr>`).join('')}</tbody></table>` : `<p class="sub" style="margin:6px 0">Ainda ${x.clube ? 'nenhum clube indicado' : 'ninguém indicado'}.</p>`}
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${x.pode && !cheio ? `<button class="btn sm" data-add="${x.id}">+ ${msc ? 'Indicar' : 'Inscrever'} ${x.clube ? 'clube' : x.lider ? 'líder' : 'desbravador'}</button>` : ''}${coord() ? `<button class="btn sec sm" data-pdf="${x.id}">🖨️ Lista (PDF)</button>` : ''}</div></div>`;
+  };
+  const regs = {}; for (const x of d.provas) (regs[x.clube ? 'Provas de clubes (toda a MSC)' : x.regiao] ||= []).push(x);
+  const tot = d.provas.reduce((a, x) => a + x.vagas, 0), ins = d.provas.reduce((a, x) => a + x.inscritos.length, 0);
+  el.innerHTML = `<h1>🏆 Desafio entre Missões</h1>
+   ${M ? `<div class="seg" style="margin:4px 0 10px">${Object.entries(d.missoes).map(([k, n]) => `<button class="${k === d.m ? 'on' : ''}" data-m="${k}">${esc(k === 'msc' ? 'MSC' : n.replace('Missão ', ''))}</button>`).join('')}</div>` : ''}
+   <p class="sub">${M || conv ? `${esc(d.missao_nome)} · <b>${ins} de ${tot}</b> vagas preenchidas.` : `Região ${esc(S.me.regiao?.nome || '')}`}</p>
+   ${msc ? `<div class="alert ${d.fechou ? '' : 'info'}">${d.fechou
+     ? `⏰ <b>O prazo dos regionais terminou</b> (${esc(fimTxt)}). ${dir ? 'Se a sua região ainda tiver vagas, <b>pode indicar desbravadores do seu clube</b> com transporte confirmado, por ordem de chegada.' : 'Os directores da região podem agora preencher as vagas que sobraram.'}`
+     : `📅 <b>Prazo: ${esc(fimTxt)}.</b> ${dir ? 'Até lá quem indica é o regional. Se sobrarem vagas, os directores poderão preencher depois do prazo.' : 'Só aparecem desbravadores com transporte confirmado pela Missão (em Cabinda, todos os inscritos). Se não preencher as vagas até ao prazo, os directores da região são avisados e podem preenchê-las.'}`}</div>`
+     : `<div class="alert info">✍️ ${conv ? 'Inscreva os participantes da sua Missão em cada prova: escreva o nome, o género, a idade e o clube.' : 'Missão convidada: os dados são escritos pelo coordenador dessa Missão.'} Na Oratória, na Música e na Poesia, ponha também a <b>foto</b> de cada participante (📷).</div>`}
+   ${dir && meus.length ? `<div class="card" style="margin-bottom:12px"><b>Do seu clube (${meus.length})</b>${meus.map((i) => `<div style="margin-top:4px">✓ ${esc(i.nome)} <small style="color:var(--mut)">· ${esc(i.provaNome)}</small></div>`).join('')}</div>` : ''}
+   ${d.provas.length ? (M && msc ? Object.entries(regs).sort((a, b) => (a[0].startsWith('Provas') - b[0].startsWith('Provas')) || a[0].localeCompare(b[0])).map(([r, L]) => `<h2 style="margin:18px 0 8px">${esc(r)}</h2>${L.map(card).join('')}`).join('') : d.provas.map(card).join('')) : '<div class="empty">Não há provas para a sua região.</div>'}`;
+  const P = (id) => d.provas.find((x) => x.id === id);
+  el.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { S.dsfM = b.dataset.m; refrescar(); }));
+  el.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => { const x = P(b.dataset.add); !msc ? mInscreverLivre(x, d.m) : x.clube ? mIndicarClube(x) : mIndicar(x); }));
+  el.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = async () => { if (!confirm(`Tirar ${b.dataset.nm} desta prova?`)) return; try { await api('DELETE', '/desafio/' + b.dataset.rm); toast('Retirado'); refrescar(); } catch (e) { toast(e.message, 1); } }));
+  el.querySelectorAll('[data-tit]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); mDesafioTitulo(P(a.dataset.tit), d.m); }));
+  el.querySelectorAll('[data-pdf]').forEach((b) => (b.onclick = () => pdfDesafio(P(b.dataset.pdf), d.missao_nome)));
+  el.querySelectorAll('[data-fup]').forEach((b) => (b.onclick = () => escolherFoto(async (img) => { await api('POST', `/desafio/${b.dataset.fup}/foto`, { img }); toast('Foto guardada ✓'); refrescar(); })));
+  el.querySelectorAll('img[data-foto]').forEach((im) => fotoDesafio(im.dataset.foto).then((u) => u && (im.src = u)));
+};
+// fotos do Desafio: reduzidas no telemóvel (máx. 480 px, JPEG) para gastar poucos dados
+const FOTOS = {};
+const fotoDesafio = (id) => (FOTOS[id] ||= api('GET', `/desafio/${id}/foto`).then((r) => r.img).catch(() => null));
+function escolherFoto(fn) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => { const f = inp.files[0]; if (!f) return; try { const img = await reduzirFoto(f); await fn(img); Object.keys(FOTOS).forEach((k) => delete FOTOS[k]); } catch (e) { toast(e.message || 'Não foi possível usar esta foto', 1); } };
+  inp.click();
+}
+function reduzirFoto(f) {
+  return new Promise((ok, no) => {
+    const u = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { const k = Math.min(1, 480 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.75)); };
+    im.onerror = () => no(new Error('Ficheiro de imagem inválido')); im.src = u;
+  });
+}
+const campoFoto = (x) => (x.foto ? `<label>Foto (opcional, pode pôr depois)</label><div style="display:flex;gap:10px;align-items:center"><button type="button" class="btn sec sm" id="dfb">📷 Escolher foto</button><img id="dfp" class="dft" hidden alt=""></div>` : '');
+function ligarFoto(m, st) { const b = $('#dfb', m); if (b) b.onclick = () => escolherFoto(async (img) => { st.img = img; $('#dfp', m).src = img; $('#dfp', m).hidden = false; }); }
+async function enviarFoto(id, st) { if (st.img && id) await api('POST', `/desafio/${id}/foto`, { img: st.img }).catch((e) => toast('Inscrito, mas a foto falhou: ' + e.message, 1)); }
+async function mIndicar(x) {
+  modal('<div class="empty">A carregar…</div>');
+  let ls; try { ls = await api('GET', '/desafio/elegiveis?prova=' + x.id); } catch (e) { fechar(); return toast(e.message, 1); }
+  const nrm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), st = {};
+  modal(`<h3>Indicar para: ${esc(x.nome)}</h3><p class="sub">${x.lider ? 'Membros da direcção' : 'Desbravadores'} ${x.regiao === 'Cabinda' ? 'inscritos' : 'com transporte confirmado'}${papel() === 'director' ? ' do seu clube' : ' da região'} · ${ls.length} disponíveis · faltam ${x.vagas - x.inscritos.length} vaga(s)</p>
+    <input id="dq" placeholder="Procurar nome ou clube…" style="margin-bottom:8px">
+    <div id="dl" style="max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:10px"></div>
+    <div id="dsel" hidden style="margin-top:10px"><p style="margin:4px 0"><b id="dnm"></b></p>
+     ${x.sexo || x.lider ? '' : '<label>Género</label><select id="dsx"><option value="">— escolha —</option><option value="M">Masculino</option><option value="F">Feminino</option></select>'}
+     ${x.obs ? `<label>${esc(x.obs)}</label><input id="dob" placeholder="Ex.: enfermeira, curso de primeiros socorros">` : ''}${campoFoto(x)}</div>
+    <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="dok" disabled>Indicar</button></div>`, (m) => ligarFoto(m, st));
+  let sel = null;
+  const pinta = () => { const q = nrm($('#dq').value); const L = ls.filter((p) => !q || nrm(p.nome + ' ' + p.clube).includes(q)).filter((p) => !x.sexo || !p.sexo || p.sexo === x.sexo);
+    $('#dl').innerHTML = L.length ? L.map((p) => `<label class="dli" style="display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer"><input type="radio" name="dp" value="${p.id}" style="width:auto" ${sel?.id === p.id ? 'checked' : ''}><span><b>${esc(p.nome)}</b><br><small style="color:var(--mut)">${esc(p.clube)}${idade(p.nascimento) != null ? ` · ${idade(p.nascimento)} anos` : ''}${p.sexo ? ` · ${p.sexo === 'M' ? 'Masc.' : 'Fem.'}` : ''}</small></span></label>`).join('') : '<div class="empty">Ninguém disponível.</div>';
+    $('#dl').querySelectorAll('input').forEach((r) => (r.onchange = () => { sel = ls.find((p) => p.id === +r.value); $('#dsel').hidden = false; $('#dnm').textContent = sel.nome; if ($('#dsx')) $('#dsx').value = sel.sexo || ''; $('#dok').disabled = false; })); };
+  $('#dq').oninput = pinta; pinta();
+  $('#dok').onclick = async () => {
+    if (!sel) return; const sexo = x.sexo || ($('#dsx') ? $('#dsx').value : '');
+    if (!x.sexo && !x.lider && !sexo) return toast('Escolha o género', 1);
+    $('#dok').disabled = true;
+    try { const r = await api('POST', '/desafio', { prova: x.id, participante_id: sel.id, sexo, obs: $('#dob') ? $('#dob').value : '' }); await enviarFoto(r.id, st); fechar(); toast(`${sel.nome} indicado(a) ✓`); refrescar(); }
+    catch (e) { $('#dok').disabled = false; toast(e.message, 1); }
+  };
+}
+async function mIndicarClube(x) {
+  modal('<div class="empty">A carregar…</div>');
+  let ls; try { ls = await api('GET', '/desafio/elegiveis?prova=' + x.id); } catch (e) { fechar(); return toast(e.message, 1); }
+  modal(`<h3>Indicar clube: ${esc(x.nome)}</h3><p class="sub">${x.vagas} vaga(s) para a MSC toda · faltam ${x.vagas - x.inscritos.length}. ${missao() ? '' : 'Só aparecem os clubes da sua região.'}</p>
+    <select id="dcl"><option value="">— escolha o clube —</option>${ls.map((c) => `<option value="${c.id}">${esc(c.nome)}${missao() ? ` (${esc(c.regiao)})` : ''}</option>`).join('')}</select>
+    <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="dok">Indicar</button></div>`);
+  $('#dok').onclick = async () => { const id = +$('#dcl').value; if (!id) return toast('Escolha o clube', 1); $('#dok').disabled = true;
+    try { await api('POST', '/desafio', { prova: x.id, clube_id: id }); fechar(); toast('Clube indicado ✓'); refrescar(); } catch (e) { $('#dok').disabled = false; toast(e.message, 1); } };
+}
+function mInscreverLivre(x, m) {
+  const st = {};
+  modal(`<h3>Inscrever: ${esc(x.nome)}</h3><p class="sub">Faltam ${x.vagas - x.inscritos.length} vaga(s).</p>
+    ${x.clube ? '<label>Nome do clube</label><input id="lcl" placeholder="Ex.: Águias do Norte">' : `<label>Nome completo</label><input id="lnm" autocomplete="off">
+    <div class="fl"><div>${x.sexo ? `<label>Género</label><input value="${x.sexo === 'M' ? 'Masculino' : 'Feminino'}" disabled>` : x.lider ? '' : '<label>Género</label><select id="lsx"><option value="">— escolha —</option><option value="M">Masculino</option><option value="F">Feminino</option></select>'}</div>
+     <div><label>Idade</label><input id="lid" type="number" min="5" max="99" inputmode="numeric"></div></div>
+    <label>Clube</label><input id="lcl">${x.obs ? `<label>${esc(x.obs)}</label><input id="lob">` : ''}${campoFoto(x)}`}
+    <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="lok">Inscrever</button></div>`, (mm) => ligarFoto(mm, st));
+  $('#lok').onclick = async () => {
+    const v = (k) => ($(k) ? $(k).value : '');
+    if (!x.clube && !x.sexo && !x.lider && !v('#lsx')) return toast('Escolha o género', 1);
+    $('#lok').disabled = true;
+    try { const r = await api('POST', '/desafio', { m, prova: x.id, nome: v('#lnm'), sexo: x.sexo || v('#lsx'), idade: v('#lid'), clube_nome: v('#lcl'), obs: v('#lob') }); await enviarFoto(r.id, st); fechar(); toast('Inscrito ✓'); refrescar(); }
+    catch (e) { $('#lok').disabled = false; toast(e.message, 1); }
+  };
+}
+function mDesafioTitulo(x, m) {
+  modal(`<h3>${esc(x.nome)}</h3>${x.grupo ? `<label>Nome do grupo</label><input id="tg" value="${esc(x.info.grupo || '')}">` : ''}<label>${esc(x.titulo)}</label><input id="tt" value="${esc(x.info.titulo || '')}">
+    <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="tok">Guardar</button></div>`);
+  $('#tok').onclick = async () => { try { await api('POST', '/desafio/info', { m, prova: x.id, titulo: $('#tt').value, grupo: $('#tg') ? $('#tg').value : '' }); fechar(); toast('Guardado'); refrescar(); } catch (e) { toast(e.message, 1); } };
+}
+async function pdfDesafio(x, mn) {
+  const fotos = x.foto ? await Promise.all(x.inscritos.map((i) => (i.foto ? fotoDesafio(i.id) : null))) : [];
+  const linhas = Array.from({ length: x.vagas }, (_, k) => x.inscritos[k]);
+  const anos = (i) => (i ? i.idade ?? idade(i.nascimento) ?? '' : '');
+  const cab = x.clube ? '<th>Clube</th><th style="width:34%">Região</th>'
+    : `${x.foto ? '<th style="width:16%">Foto</th>' : ''}<th>Nome completo</th>${x.lider ? `<th style="width:26%">${esc(x.obs)}</th>` : '<th style="width:9%">Género</th><th style="width:8%">Idade</th>'}<th style="width:24%">Clube</th>`;
+  const lin = (i, k) => x.clube ? `<td class="f">${esc(i?.nome || '')}</td><td class="f">${esc(i?.regiao || '')}</td>`
+    : `${x.foto ? `<td style="height:${fotos[k] ? 70 : 24}px;text-align:center">${fotos[k] ? `<img src="${fotos[k]}" style="max-height:66px;max-width:60px">` : ''}</td>` : ''}<td class="f">${esc(i?.nome || '')}</td>${x.lider ? `<td class="f">${esc(i?.obs || '')}</td>` : `<td class="f">${esc(i?.sexo || '')}</td><td class="f">${anos(i)}</td>`}<td class="f">${esc(i?.clube || '')}</td>`;
+  const pg = `<div class="pg">${docTopo('DESAFIO ENTRE MISSÕES – LISTA DE INSCRIÇÃO')}
+    <div class="l"><b>Missão:</b>${vv(mn)}</div><div class="l">${x.regiao ? `<b>Região:</b>${vv(x.regiao)}` : ''}<b>Prova:</b>${vv(x.nome)}</div><div class="l"><b>Vagas:</b>${vv(x.vagas, 's')}<b>Inscritos:</b>${vv(x.inscritos.length, 's')}</div>
+    ${x.grupo ? `<div class="l"><b>Nome do grupo:</b>${vv(x.info.grupo || '')}</div>` : ''}${x.titulo ? `<div class="l"><b>${esc(x.titulo)}:</b>${vv(x.info.titulo || '')}</div>` : ''}
+    <table style="margin-top:8px"><tr><th style="width:6%">Nº</th>${cab}</tr>${linhas.map((i, k) => `<tr><td>${k + 1}</td>${lin(i, k)}</tr>`).join('')}</table>
+    <div class="rod">Preenchido pela app Campori 2026 · ${new Date().toLocaleDateString('pt-PT')}</div></div>`;
+  janelaDoc('Desafio – ' + x.nome, [pg]);
+}
+
+// ===================== ACTIVIDADE (só Missão): quem está a usar a app e o que faz =====================
+// ===== Investidura · Dupla Liderança (candidatos registados pelos regionais, aprovados pela Missão)
+const INV_PAG = { pago: ['Taxa paga', 'ok'], nao: ['Taxa não paga', 'no'] };
+const INV_NIV = ['Júnior · Desbravador', 'Júnior · Aventureiro', 'Sénior'];
+const INV_EST = { indicado: ['Por aprovar', 'w'], aprovado: ['Aprovado', 'ok'], recusado: ['Recusado', 'no'] };
+let invF = { estado: '', reg: '', q: '' };
+V.investidura = async (el) => {
+  const M = missao(), d = await api('GET', '/investidura'), F = invF;
+  const L = d.lista.filter((x) => (!F.estado || x.estado === F.estado) && (!F.reg || x.regiao === F.reg));
+  const n = (k, v) => d.lista.filter((x) => x[k] === v).length;
+  const grp = {}; for (const x of L) (grp[x.regiao] ||= []).push(x);
+  const regs = [...new Set(d.lista.map((x) => x.regiao))].sort();
+  const linha = (x) => `<div class="row" style="cursor:default" data-txt="${esc(norm(x.nome + ' ' + (x.clube || '') + ' ' + (x.cargo || '')))}"><div class="t"><b>${esc(x.nome)}</b>
+    <small>${esc(x.clube || 'Sem clube indicado')}${x.cargo ? ' · ' + esc(x.cargo) : ''}<br>🎖️ Tem: ${esc(x.nivel_atual || '—')} → Deseja: ${esc(x.nivel_desejado || '—')}${x.obs ? ' · 📝 ' + esc(x.obs) : ''}</small>
+    <div><span class="tag ${INV_EST[x.estado][1]}">${INV_EST[x.estado][0]}</span><span class="tag ${(INV_PAG[x.pagamento] || INV_PAG.nao)[1]}">${(INV_PAG[x.pagamento] || INV_PAG.nao)[0].replace('Taxa', 'Investidura')}</span>${invSit(x)}${x.nota ? `<small style="display:block;color:var(--mut)">Missão: ${esc(x.nota)}</small>` : ''}</div></div>
+    <div class="v" style="white-space:nowrap">${M && x.estado !== 'aprovado' ? `<button class="btn sm" data-ap="${x.id}">Aprovar</button> ` : ''}${M && x.estado === 'indicado' ? `<button class="btn red sm" data-rc="${x.id}">Recusar</button> ` : ''}${M || x.estado !== 'aprovado' ? `<button class="btn sec sm" data-ed="${x.id}">✏️</button>` : ''}</div></div>`;
+  el.innerHTML = `<div class="print-h"><b>Candidatos à investidura · Dupla Liderança</b> — ${dt(S.me.hoje)}</div><h1>🎖️ Investidura · Dupla Liderança</h1>
+  <p class="sub">${M ? 'Candidatos registados pelos regionais. A Missão aprova.' : 'Registe os candidatos da sua região. A Missão aprova.'}</p>
+  <div class="grid"><div class="card kpi"><small>Candidatos</small><b>${d.lista.length}</b><i>${M ? regs.length + ' região(ões)' : 'na sua região'}</i></div>
+   <div class="card kpi gold"><small>Por aprovar</small><b>${n('estado', 'indicado')}</b><i>à espera da Missão</i></div>
+   <div class="card kpi green"><small>Aprovados</small><b>${n('estado', 'aprovado')}</b><i>${n('estado', 'recusado')} recusado(s)</i></div>
+   <div class="card kpi"><small>Taxa de investidura paga</small><b>${n('pagamento', 'pago')}</b><i>${n('pagamento', 'nao')} por pagar</i></div></div>
+  <div class="tools noprint" style="margin-top:12px"><input type="search" id="iq" placeholder="Procurar nome, clube ou cargo…" value="${esc(F.q)}">
+   ${M ? `<select id="ir"><option value="">Todas as regiões</option>${regs.map((r) => `<option ${F.reg === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}</div>
+  <div class="chips noprint">${[['', 'Todos'], ['indicado', 'Por aprovar'], ['aprovado', 'Aprovados'], ['recusado', 'Recusados']].map(([k, t]) => `<button data-e="${k}" class="${F.estado === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+  <div class="acts noprint" style="justify-content:flex-start"><button class="btn" id="iadd">+ Registar candidato</button></div>
+  <div id="il">${Object.keys(grp).sort().map((r) => `${M ? `<h2>${esc(r)} <small style="color:var(--mut);font-weight:400">(${grp[r].length})</small></h2>` : ''}<div class="list">${grp[r].map(linha).join('')}</div>`).join('') || '<div class="empty">Ainda não há candidatos registados.</div>'}</div>
+  <div class="acts noprint"><button class="btn sec" id="iex">${IC.csv} Excel (CSV)</button><button class="btn sec" onclick="imprimirPagina()">🖨️ Imprimir / PDF</button></div>`;
+  const aplica = () => $('#il').querySelectorAll('.list').forEach((b) => filtraLinhas(b, F.q));
+  $('#iq').oninput = (e) => { F.q = e.target.value; aplica(); }; if (F.q) aplica();
+  if ($('#ir')) $('#ir').onchange = (e) => { F.reg = e.target.value; render(); };
+  el.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { F.estado = b.dataset.e; render(); }));
+  $('#iadd').onclick = () => mInvRegistar(d);
+  const byId = (id) => d.lista.find((x) => x.id === +id);
+  el.querySelectorAll('[data-ed]').forEach((b) => (b.onclick = () => mInvEditar(byId(b.dataset.ed))));
+  el.querySelectorAll('[data-ap]').forEach((b) => (b.onclick = () => api('PUT', `/investidura/${b.dataset.ap}/decidir`, { estado: 'aprovado' }).then(() => { toast('Aprovado ✓'); render(); }).catch((e) => toast(e.message, 1))));
+  el.querySelectorAll('[data-rc]').forEach((b) => (b.onclick = () => { const x = byId(b.dataset.rc);
+    modal(`<h3>Recusar ${esc(x.nome)}?</h3><label>Motivo (o regional vai ver)</label><input id="nt" placeholder="Ex.: não cumpre os requisitos"><div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn red" id="ok">Recusar</button></div>`, (m) => {
+      $('#ok', m).onclick = () => api('PUT', `/investidura/${x.id}/decidir`, { estado: 'recusado', nota: $('#nt', m).value }).then(() => { fechar(); toast('Recusado'); render(); }).catch((e) => toast(e.message, 1)); }); }));
+  $('#iex').onclick = () => baixar('candidatos_investidura_dupla_lideranca.csv', csv(['Nº', 'Região', 'Clube', 'Nome', 'Cargo', 'Nível que tem', 'Nível que deseja', 'Taxa de investidura', 'Inscrição no Campori', 'Transporte', 'Estado', 'Observações', 'Nota da Missão', 'Registado por'],
+    d.lista.map((x, i) => [i + 1, x.regiao, x.clube || '', x.nome, x.cargo || '', x.nivel_atual || '', x.nivel_desejado || '', INV_PAG[x.pagamento]?.[1] === 'ok' ? 'Paga' : 'Não paga', !x.participante_id ? 'Não inscrito' : x.desistiu ? 'Desistiu' : x.pago_inscricao ? 'Paga' : 'Não paga', !x.participante_id ? '' : x.transp_validado ? 'Validado' : x.pago_transporte ? 'Pago no clube' : 'Não pago', INV_EST[x.estado][0], x.obs || '', x.nota || '', x.por_nome || ''])));
+};
+const invNivel = (k, t, v) => { const jr = (v || '').startsWith('Júnior'), esp = jr ? v.split(' · ')[1] : '';
+  return `<label>${t}</label><div class="seg" data-nv="${k}">${['Júnior', 'Sénior'].map((n) => `<button type="button" data-n="${n}" class="${(v || '').startsWith(n) ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <div data-esp="${k}" ${jr ? '' : 'hidden'} style="margin-top:6px"><small class="sub">Especialidade</small><div class="seg">${['Desbravador', 'Aventureiro'].map((n) => `<button type="button" data-e2="${n}" class="${esp === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>`; };
+const invCampos = (x = {}) => `${invNivel('na', 'Que nível de liderança já tem?', x.nivel_atual)}${invNivel('nd', 'Que nível deseja?', x.nivel_desejado)}
+  <label>Taxa de investidura</label><div class="seg" id="tx">${Object.entries({ pago: 'Pago', nao: 'Não pago' }).map(([k, t]) => `<button type="button" data-tx="${k}" class="${k === (x.pagamento === 'pago' ? 'pago' : 'nao') ? 'on' : ''}">${t}</button>`).join('')}</div>
+  <label>Cargo / função na região (opcional)</label><input name="cargo" value="${esc(x.cargo || '')}" placeholder="Ex.: Secretária Regional">
+  <label>Observações</label><input name="obs" value="${esc(x.obs || '')}" placeholder="Opcional">`;
+const invTx = (m) => {
+  const grupo = (bs, cb) => bs.forEach((b) => (b.onclick = () => { bs.forEach((c) => c.classList.toggle('on', c === b)); cb && cb(b); }));
+  grupo([...m.querySelectorAll('[data-tx]')]);
+  for (const k of ['na', 'nd']) { grupo([...m.querySelectorAll(`[data-nv="${k}"] button`)], (b) => (m.querySelector(`[data-esp="${k}"]`).hidden = b.dataset.n !== 'Júnior')); grupo([...m.querySelectorAll(`[data-esp="${k}"] button`)]); }
+};
+const invNv = (f, k) => { const n = f.querySelector(`[data-nv="${k}"] .on`)?.dataset.n; if (n !== 'Júnior') return n || ''; const e = f.querySelector(`[data-esp="${k}"] .on`)?.dataset.e2; return e ? 'Júnior · ' + e : 'Júnior'; };
+const invLer = (f) => ({ cargo: f.cargo.value, pagamento: f.querySelector('[data-tx].on')?.dataset.tx || 'nao', obs: f.obs.value, nivel_atual: invNv(f, 'na'), nivel_desejado: invNv(f, 'nd') });
+const invSit = (x) => x.participante_id
+  ? (x.desistiu ? '<span class="tag no">Campori: desistiu</span>' : `<span class="tag ${x.pago_inscricao ? 'ok' : 'no'}">Campori: inscrição ${x.pago_inscricao ? 'paga' : 'não paga'}</span><span class="tag ${x.transp_validado ? 'ok' : x.pago_transporte ? 'w' : 'no'}">Transporte ${x.transp_validado ? 'validado' : x.pago_transporte ? 'pago no clube' : 'não pago'}</span>`)
+  : '<span class="tag">Não inscrito no Campori</span>';
+const invClubes = (rg) => S.clubes.filter((c) => !rg || c.regiao === rg);
+function mInvRegistar(d) {
+  const M = missao(), regs = [...new Set(S.clubes.map((c) => c.regiao))].sort(), minha = M ? '' : (S.me.regiao?.nome || regs[0] || '');
+  modal(`<h3>🎖️ Registar candidato</h3>
+   <label>Região</label>${M ? `<select id="ireg"><option value="">Escolha a região…</option>${regs.map((r) => `<option>${esc(r)}</option>`).join('')}</select>` : `<input value="${esc(minha)}" disabled>`}
+   <label>Clube</label><select id="iclu" ${M ? 'disabled' : ''}><option value="">Escolha o clube…</option>${M ? '' : invClubes(minha).map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select>
+   <div id="ipes" hidden><label>Nome do candidato</label><input id="pq" placeholder="Escreva o nome (a app procura nos inscritos do clube)" autocomplete="off">
+   <div id="pr" style="margin-top:8px;max-height:46vh;overflow:auto"></div><div id="plv" style="margin-top:8px"></div></div>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
+    let L = [], clube = null;
+    const toks = (s) => norm(s).split(/\s+/).filter((t) => t.length >= 3);
+    const mostra = () => {
+      const q = $('#pq', m).value.trim(), tk = toks(q);
+      const R = tk.length ? L.filter((x) => norm(x.nome).split(/\s+/).some((w) => tk.some((t) => w.startsWith(t)))) : L;
+      $('#pr', m).innerHTML = R.length ? `<small class="sub">${tk.length ? 'Inscritos do clube com nome parecido. É algum destes?' : `Inscritos no clube (${L.length})`}</small>` + R.map((x) => `<div class="row" data-i="${L.indexOf(x)}"><div class="t"><b>${esc(x.nome)}</b><small>${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</small><div>${invSit({ ...x, participante_id: x.id })}</div></div><div class="v">${x.ja ? '<span class="tag ok">Já registado</span>' : '<span class="tag b">Escolher</span>'}</div></div>`).join('')
+        : `<div class="alert">Ninguém com este nome está inscrito no Campori por este clube.</div>`;
+      $('#plv', m).innerHTML = q.length >= 5 ? `<button class="btn sec" id="lv" style="width:100%">Não é nenhum destes: registar «${esc(q)}»</button>` : '';
+      $('#pr', m).querySelectorAll('[data-i]').forEach((r) => (r.onclick = () => { const x = L[+r.dataset.i]; if (x.ja) return toast('Já está na lista de candidatos', 1); mInvForm(d, { ...x, clube: clube.nome, regiao: clube.regiao }); }));
+      if ($('#lv', m)) $('#lv', m).onclick = () => mInvForm(d, null, { nome: q, clube_id: clube.id, clube: clube.nome, regiao: clube.regiao });
+    };
+    const escolheClube = async () => {
+      clube = S.clubes.find((c) => c.id === +$('#iclu', m).value) || null; $('#ipes', m).hidden = !clube; if (!clube) return;
+      $('#pr', m).innerHTML = '<div class="empty">A carregar…</div>';
+      try { L = await api('GET', '/investidura/clube/' + clube.id); mostra(); $('#pq', m).focus(); } catch (e) { toast(e.message, 1); }
+    };
+    if (M) $('#ireg', m).onchange = (e) => { const s = $('#iclu', m); s.disabled = !e.target.value; s.innerHTML = '<option value="">Escolha o clube…</option>' + invClubes(e.target.value).map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join(''); escolheClube(); };
+    $('#iclu', m).onchange = escolheClube;
+    let t; $('#pq', m).oninput = () => { clearTimeout(t); t = setTimeout(mostra, 250); };
+  });
+}
+function mInvForm(d, p, lv) {
+  modal(`<h3>🎖️ ${p ? esc(p.nome) : 'Novo candidato'}</h3><p class="sub">${esc((p || lv).clube)} · ${esc((p || lv).regiao)}</p>
+   ${p ? `<div style="margin-bottom:6px">${invSit({ ...p, participante_id: p.id })}</div>` : '<div style="margin-bottom:6px"><span class="tag">Não inscrito no Campori</span></div>'}<form id="fi">
+   ${p ? '' : `<label>Nome completo</label><input name="nome" value="${esc(lv.nome)}" required>`}
+   ${invCampos()}<div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Registar</button></div></form>`, (m) => {
+    const f = $('#fi', m); invTx(m);
+    f.onsubmit = (e) => { e.preventDefault();
+      const b = { ...invLer(f), ...(p ? { participante_id: p.id } : { nome: f.nome.value, clube_id: lv.clube_id }) };
+      api('POST', '/investidura', b).then(() => { fechar(); toast('Registado ✓'); render(); }).catch((er) => toast(er.message, 1)); };
+  });
+}
+function mInvEditar(x) {
+  const M = missao(), livre = !x.participante_id;
+  modal(`<h3>✏️ ${esc(x.nome)}</h3><p class="sub">${esc(x.clube || '')} · ${esc(x.regiao)} · <span class="tag ${INV_EST[x.estado][1]}">${INV_EST[x.estado][0]}</span></p><form id="fi">
+   ${livre ? `<label>Nome completo</label><input name="nome" value="${esc(x.nome)}"><label>Clube</label><select name="clube_id">${invClubes(x.regiao).map((c) => `<option value="${c.id}" ${c.id === x.clube_id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select>` : ''}
+   ${invCampos(x)}<div class="acts"><button type="button" class="btn red" id="del">Tirar da lista</button>${M && x.estado !== 'indicado' ? '<button type="button" class="btn sec" id="rea">Voltar a «Por aprovar»</button>' : ''}<button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
+    invTx(m); const f = $('#fi', m), feito = (t) => () => { fechar(); toast(t); render(); }, erro = (e) => toast(e.message, 1);
+    f.onsubmit = (e) => { e.preventDefault(); api('PUT', '/investidura/' + x.id, { ...invLer(f), ...(livre ? { nome: f.nome.value, clube_id: f.clube_id.value } : {}) }).then(feito('Guardado ✓')).catch(erro); };
+    $('#del', m).onclick = () => { if (confirm(`Tirar ${x.nome} da lista de candidatos?`)) api('DELETE', '/investidura/' + x.id).then(feito('Retirado')).catch(erro); };
+    if ($('#rea', m)) $('#rea', m).onclick = () => api('PUT', `/investidura/${x.id}/decidir`, { estado: 'indicado' }).then(feito('Reaberto')).catch(erro);
+  });
+}
+V.actividade = async (el) => {
+  if (S.me.user.papel !== 'missao') { el.innerHTML = '<div class="empty">Só a Missão.</div>'; return; }
+  const nrm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const D = await api('GET', '/actividade?n=300'), ag = Date.parse(D.agora.replace(' ', 'T') + 'Z');
+  const ms = (t) => (t ? Date.parse(t.replace(' ', 'T') + 'Z') : 0), hj = D.agora.slice(0, 10);
+  const loc = (t) => { const d = new Date(ms(t) + 3600e3).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`; };
+  const rel = (t) => { if (!t) return ''; const m = Math.round((ag - ms(t)) / 60000); return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 && t.slice(0, 10) === hj ? `hoje às ${loc(t).slice(6)}` : loc(t); };
+  const est = (x) => (x.visto_em && ag - ms(x.visto_em) < 6 * 60000 ? 'on' : x.visto_em && x.visto_em.slice(0, 10) === hj ? 'hoje' : !x.visto_em && x.trocar_senha ? 'nunca' : 'antes');
+  const U = D.utilizadores.map((x) => ({ ...x, e: est(x) })), cnt = (k) => U.filter((x) => x.e === k).length;
+  const acHoje = D.accoes.filter((a) => a.em.slice(0, 10) === hj).length;
+  let f = 'todos', q = '', sel = null;
+  const TAG = { on: '<span class="tag ok">🟢 Online</span>', hoje: '<span class="tag">Entrou hoje</span>', nunca: '<span class="tag no">Nunca entrou</span>', antes: '' };
+  const desenha = () => {
+    const L = U.filter((x) => (f === 'todos' || (f === 'reg' ? x.papel === 'regional' : x.e === f)) && (!q || nrm(`${x.nome} ${x.clube || ''} ${x.regiao || ''} ${x.telefone || ''}`).includes(nrm(q))));
+    const A = D.accoes.filter((a) => !sel || a.user_id === sel.id);
+    $('#ul', el).innerHTML = L.map((x) => `<div class="row" data-u="${x.id}" style="${sel && sel.id === x.id ? 'outline:2px solid var(--navy)' : ''}"><div class="t"><b>${esc(x.nome)}</b><small>${x.papel === 'regional' ? 'Regional · ' + esc(x.regiao || '') : esc(x.clube || '') + ' · ' + esc(x.regiao || '')}${x.visto_em ? ' · visto ' + rel(x.visto_em) : ''}${x.hoje ? ` · ${x.hoje} acção(ões) hoje` : ''}</small></div>${TAG[x.e]}</div>`).join('') || '<div class="empty">Ninguém com este filtro.</div>';
+    $('#al2', el).innerHTML = `<h3 style="margin:0 0 8px">${sel ? 'Acções de ' + esc(sel.nome) + ' <a href="#" id="tod" style="font-size:13px">(ver todas)</a>' : 'Últimas acções'}</h3>` + (A.map((a) => `<div class="row" style="cursor:default"><div class="t"><b style="font-weight:600">${esc(a.user_nome)}</b><small>${loc(a.em)} · ${esc(a.clube_nome || (a.papel === 'missao' ? 'Missão' : ''))}</small><span style="display:block;font-size:13.5px;margin-top:2px">${esc(a.accao)}</span></div></div>`).join('') || '<div class="empty">Ainda sem acções registadas.</div>');
+    el.querySelectorAll('[data-u]').forEach((r) => (r.onclick = () => { sel = U.find((x) => x.id === +r.dataset.u); desenha(); $('#al2', el).scrollIntoView({ behavior: 'smooth' }); }));
+    if ($('#tod', el)) $('#tod', el).onclick = (e) => { e.preventDefault(); sel = null; desenha(); };
+    el.querySelectorAll('[data-f]').forEach((b) => b.classList.toggle('on', b.dataset.f === f));
+  };
+  el.innerHTML = `<h1>Actividade</h1><p class="sub">Quem está a usar a app e o que faz. Actualizado às ${loc(D.agora).slice(6)}.</p>
+   <div class="kpis"><div class="kpi"><small>Online agora</small><b>${cnt('on')}</b></div><div class="kpi"><small>Entraram hoje</small><b>${cnt('on') + cnt('hoje')}</b></div><div class="kpi"><small>Nunca entraram</small><b>${cnt('nunca')}</b></div><div class="kpi"><small>Acções hoje</small><b>${acHoje}</b></div></div>
+   <div class="chips" style="margin-top:12px">${[['todos', 'Todos (' + U.length + ')'], ['on', '🟢 Online'], ['hoje', 'Entraram hoje'], ['nunca', 'Nunca entraram'], ['reg', 'Regionais']].map(([k, n]) => `<button data-f="${k}">${n}</button>`).join('')}</div>
+   <input id="aq" placeholder="Procurar director, clube ou região" style="margin:10px 0">
+   <div class="list" id="ul"></div><div class="card" id="al2" style="margin-top:14px"></div>
+   <div class="acts noprint"><button class="btn sec" id="rf">↻ Actualizar</button><button class="btn sec" id="x1">${IC.csv} Excel: acessos</button><button class="btn sec" id="x2">${IC.csv} Excel: acções</button></div>`;
+  el.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { f = b.dataset.f; desenha(); }));
+  $('#aq', el).oninput = (e) => { q = e.target.value; desenha(); };
+  $('#rf', el).onclick = () => render();
+  const ES = { on: 'Online', hoje: 'Entrou hoje', nunca: 'Nunca entrou', antes: 'Entrou antes' };
+  $('#x1', el).onclick = () => baixar('actividade_acessos.csv', csv(['Nome', 'Papel', 'Clube', 'Região', 'Telefone', 'Situação', 'Último acesso', 'Acções hoje'], U.map((x) => [x.nome, x.papel === 'regional' ? 'Regional' : 'Director', x.clube || '', x.regiao || '', x.telefone || '', ES[x.e], x.visto_em ? loc(x.visto_em) : '', x.hoje || 0])));
+  $('#x2', el).onclick = () => baixar('actividade_accoes.csv', csv(['Data e hora', 'Quem', 'Clube', 'Acção'], D.accoes.map((a) => [loc(a.em), a.user_nome, a.clube_nome || '', a.accao])));
+  desenha();
 };
 
 // ===================== SECRETARIA DO CLUBE (director / secretário) =====================
@@ -679,7 +1008,7 @@ const FICHA = [
   ['Autorizações', [['autoriza_tratamento', 'O encarregado autoriza tratamento médico de urgência', SIM_NAO], ['autoriza_imagem', 'Autoriza fotografias e vídeos', SIM_NAO],
     ['autorizacao_entregue', 'Autorização de participação assinada e entregue', SIM_NAO], ['ficha_entregue', 'Ficha médica assinada e entregue', SIM_NAO], ['data_entrega', 'Data de entrega', 'date'], ['recebido_por', 'Recebido por']]],
 ];
-const OBRIG = { Desbravador: ['nascimento', 'enc_nome', 'enc_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes', 'autoriza_tratamento', 'autorizacao_entregue', 'ficha_entregue'], Direção: ['emerg_nome', 'emerg_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes', 'ficha_entregue'] };
+const OBRIG = { Desbravador: ['nascimento', 'enc_nome', 'enc_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes', 'autoriza_tratamento', 'autorizacao_entregue'], Direção: ['emerg_nome', 'emerg_tel', 'tipo_sangue', 'alergias', 'medicacao', 'condicoes'] };
 const ROT = { ...Object.fromEntries(FICHA.flatMap(([, cs]) => cs.map(([k, l]) => [k, l]))), alergias: 'Alergias (medicamentos, alimentos e picadas)' };
 const nenhum = (v) => /^nenhum/i.test(String(v || '').trim());
 // junta as 3 alergias no campo geral (o que a app já usava); sem as 3 preenchidas, mantém o registo antigo
@@ -699,7 +1028,7 @@ V.fichas = async (el) => {
   const l = ps.filter((p) => !filtroF || est(p) === filtroF), nC = ps.filter((p) => est(p) === 'completa').length;
   el.innerHTML = `<h1>Fichas</h1><p class="sub">Ficha individual de cada acampante: dados, encarregado, saúde e autorizações. Só a direcção do clube e a Missão a vêem.</p>
    <div class="card">${barra(`Fichas completas: ${nC} de ${ps.length}`, pct(nC, ps.length))}</div>
-   <div class="acts noprint" style="margin-top:10px"><button class="btn" id="dcp">🖨️ Documentos do Campori</button></div>
+   <div class="acts noprint" style="margin-top:10px"><button class="btn" id="dcp">🖨️ Documentos do Campori</button><button class="btn" id="tfi">🖨️ Ver/imprimir estas fichas (${l.length})</button><button class="btn green" id="tfp">${IC.wa} Partilhar estas fichas num PDF</button></div>
    <div class="chips" style="margin-top:12px">${[['', 'Todas'], ['vazia', 'Por preencher'], ['incompleta', 'Incompletas'], ['completa', 'Completas']].map(([k, n]) => `<button data-f="${k}" class="${filtroF === k ? 'on' : ''}">${n} (${k ? ps.filter((p) => est(p) === k).length : ps.length})</button>`).join('')}</div>
    <div class="list">${l.map((p) => `<div class="row" data-p="${p.id}"><div class="t"><b>${esc(p.nome)}</b><small>${p.categoria}${F[p.id] ? ' · actualizada ' + dt(F[p.id].atualizado_em.slice(0, 10)) + (F[p.id].atualizado_por ? ' por ' + esc(F[p.id].atualizado_por.split(' ')[0]) : '') : ''}</small></div><span class="tag ${E[est(p)][0]}">${E[est(p)][1]}</span></div>`).join('') || '<div class="empty">Ninguém neste filtro.</div>'}</div>
    <div class="acts noprint"><button class="btn gold" id="rs">🩺 Resumo de saúde</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
@@ -707,6 +1036,8 @@ V.fichas = async (el) => {
   el.querySelectorAll('[data-p]').forEach((r) => (r.onclick = () => mFicha(+r.dataset.p, ed)));
   $('#rs', el).onclick = resumoSaude;
   $('#dcp', el).onclick = mDocsCampori;
+  $('#tfi', el).onclick = () => imprimirFichas(l);
+  $('#tfp', el).onclick = () => imprimirFichas(l, true);
   $('#ex', el).onclick = async () => { const sd = await api('GET', `/c/${S.clube}/saude`);
     baixar(`saude_${S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome}.csv`, csv(['Nome', 'Categoria', 'Nascimento', 'Tipo sanguíneo', 'Alergias', 'Medicação', 'Condições', 'Restrições alimentares', 'Sabe nadar', 'Contacto de emergência', 'Telefone'], sd.map((x) => [x.nome, x.categoria, dt(x.nascimento) + (x.nascimento ? '/' + x.nascimento.slice(0, 4) : ''), x.tipo_sangue, x.alergias, x.medicacao, x.condicoes, x.restricoes_alim, x.sabe_nadar, x.emerg_nome, x.emerg_tel]))); };
 };
@@ -737,14 +1068,70 @@ async function mFicha(pid, ed) {
   });
 }
 // mostra o documento dentro da app (no iPhone, uma janela nova ficava sem botão para voltar)
+// v5.15: no telemóvel (sobretudo com a app instalada) o print() não funciona → gera-se um PDF para partilhar/guardar/imprimir
+const usarPDF = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const nomeFicheiro = (t) => String(t || 'documento').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').slice(0, 60) + '.pdf';
+async function gerarPDF(html, titulo) { // desenha o documento numa folha A4 escondida e corta as páginas sem partir linhas/cartões
+  toast('A preparar o PDF…');
+  const fr = document.createElement('iframe'), W = 794, A4 = 1123, MG = 38, PH = A4 - 2 * MG, MM = 210 / W;
+  fr.style.cssText = 'position:fixed;left:0;top:0;width:' + W + 'px;height:' + A4 + 'px;border:0;background:#fff;opacity:0.01;z-index:-1;pointer-events:none';
+  try {
+    await Promise.all([carregaJS('/html2canvas.min.js', 'html2canvas'), carregaJS('/jspdf.min.js', 'jspdf')]);
+    await new Promise((ok) => { fr.onload = ok; fr.srcdoc = html; document.body.append(fr); });
+    const doc = fr.contentDocument, win = fr.contentWindow, st = doc.createElement('style');
+    st.textContent = `html,body{background:#fff!important}html{height:auto!important}body{box-sizing:border-box!important;margin:0!important;padding:0 34px!important;max-width:none!important;width:${W}px!important;min-height:0!important}.pg{border:0!important;margin:0!important;padding-bottom:0!important}.noprint{display:none!important}`;
+    doc.head.append(st);
+    await Promise.all([...doc.images].map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))));
+    if (doc.fonts) await doc.fonts.ready;
+    const H = Math.ceil(Math.max(doc.body.getBoundingClientRect().bottom, ...[...doc.body.children].map((e) => e.getBoundingClientRect().bottom)) + 4); fr.style.height = H + 'px';
+    await new Promise((r) => setTimeout(r, 60));
+    const forc = [], evitar = [];
+    doc.body.querySelectorAll('*').forEach((e) => { const r = e.getBoundingClientRect(); if (!r.height) return; const cs = win.getComputedStyle(e);
+      if (cs.pageBreakBefore === 'always' || cs.breakBefore === 'page') forc.push(r.top);
+      if ((cs.pageBreakAfter === 'always' || cs.breakAfter === 'page') && e.nextElementSibling) forc.push(r.bottom);
+      if (e.matches('tr,li,p,h1,h2,h3,h4,img,svg,.c,.l,.row,.ass,.tt,.rod,.nm,.cl,.bh')) evitar.push([r.top, r.bottom]); });
+    forc.sort((a, b) => a - b);
+    const cortes = [0]; let y = 0;
+    while (y < H - 12) {
+      const lim = y + PH, f = forc.find((v) => v > y + 5 && v <= lim); let c = lim;
+      if (f) c = f; else if (lim >= H) c = H; else for (let t = Math.floor(lim); t > y + PH * 0.4; t--) if (!evitar.some(([a, b]) => a < t - 0.5 && b > t + 0.5)) { c = t; break; }
+      cortes.push(c); y = c;
+    }
+    // uma página de cada vez: o telemóvel tem um limite de tamanho de imagem e uma imagem gigante sai em branco
+    const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }), K = 1.6, tot = cortes.length - 1;
+    for (let i = 1; i < cortes.length; i++) {
+      const a = cortes[i - 1], h = cortes[i] - a; if (h < 2) continue;
+      if (tot > 3) toast(`A preparar o PDF… página ${i} de ${tot}`);
+      const pc = await html2canvas(doc.body, { scale: K, backgroundColor: '#ffffff', width: W, windowWidth: W, windowHeight: H, x: 0, y: Math.floor(a), height: Math.ceil(h), useCORS: true, logging: false });
+      if (i > 1) pdf.addPage();
+      pdf.addImage(pc.toDataURL('image/jpeg', 0.8), 'JPEG', 0, MG * MM, 210, h * MM, undefined, 'FAST');
+      pc.width = pc.height = 0;
+    }
+    const blob = pdf.output('blob'), f = new File([blob], nomeFicheiro(titulo), { type: 'application/pdf' }), url = URL.createObjectURL(blob);
+    const podePartilhar = navigator.canShare && navigator.canShare({ files: [f] });
+    modal(`<h2>📄 PDF pronto</h2><p class="sub">${esc(f.name)} · ${cortes.length - 1} página(s)</p><p>Partilhe por WhatsApp ou guarde o PDF e abra-o para imprimir.</p>
+     <div class="acts">${podePartilhar ? `<button class="btn green" id="pp">${IC.wa} Partilhar (WhatsApp…)</button>` : ''}<a class="btn" id="pg" href="${url}" download="${esc(f.name)}">⬇️ Guardar PDF</a><button class="btn sec" id="px">Fechar</button></div>`, (m) => {
+      $('#px', m).onclick = fechar;
+      if ($('#pp', m)) $('#pp', m).onclick = () => navigator.share({ files: [f], title: titulo }).catch((e) => { if (e.name !== 'AbortError') toast('Não foi possível partilhar: use Guardar PDF', 1); });
+    });
+  } catch (e) { toast('Não foi possível criar o PDF: ' + e.message, 1); }
+  finally { fr.remove(); }
+}
+function imprimirPagina(titulo) { // botões "Imprimir" das páginas da app
+  if (!usarPDF()) return print();
+  const c = document.createElement('div'); c.innerHTML = $('#main').innerHTML; c.querySelectorAll('.noprint,.acts,button,input,select').forEach((x) => x.remove());
+  gerarPDF(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><link rel="stylesheet" href="${location.origin}/style.css?v=${VERSAO}"><style>body{background:#fff;color:#111}.print-h{display:block!important}</style></head><body>${c.innerHTML}</body></html>`, titulo || document.title);
+}
 function verDoc(titulo, html) {
   fechaDoc();
   const v = document.createElement('div'); v.id = 'docv';
-  v.innerHTML = `<div class="dvb"><button class="btn sec" id="dvx">← Voltar</button><b>${esc(titulo)}</b><button class="btn" id="dvp">${IC.print} Imprimir / PDF</button></div><iframe title="${esc(titulo)}"></iframe>`;
+  v.innerHTML = `<div class="dvb"><button class="btn sec" id="dvx">← Voltar</button><b>${esc(titulo)}</b><button class="btn green" id="dvs">${IC.wa} Partilhar</button><button class="btn" id="dvp">${IC.print} ${usarPDF() ? 'PDF / Imprimir' : 'Imprimir / PDF'}</button></div><iframe title="${esc(titulo)}"></iframe>`;
   document.body.append(v); document.body.style.overflow = 'hidden';
   const fr = v.querySelector('iframe'); fr.srcdoc = html;
   $('#dvx', v).onclick = () => history.back();
-  $('#dvp', v).onclick = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('Não foi possível imprimir', 1); } };
+  const pdf = () => gerarPDF(html, titulo);
+  $('#dvs', v).onclick = pdf;
+  $('#dvp', v).onclick = () => { if (usarPDF()) return pdf(); try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { pdf(); } };
   history.pushState({ doc: 1 }, '');
 }
 function fechaDoc() { const v = document.getElementById('docv'); if (v) { v.remove(); document.body.style.overflow = ''; } }
@@ -753,17 +1140,29 @@ function janelaImpressao(titulo, corpo, css = '') {
   verDoc(titulo, `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>body{font:13px/1.45 system-ui,Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;border-bottom:1px solid #999;margin:16px 0 6px;padding-bottom:3px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eef2f8;font-size:11px}.cab{display:flex;gap:14px;align-items:center;border-bottom:3px solid #0B2A4A;padding-bottom:8px;margin-bottom:8px}.cab img{height:64px}.ass{margin-top:40px;display:flex;gap:40px}.ass div{flex:1;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:12px}@media print{body{margin:10mm}}${css}</style></head><body>
    <div class="cab"><img src="${location.origin}/logo.png"><div><h1>${esc(titulo)}</h1><div>${esc(S.me.evento.nome)} · ${esc(S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome || '')}</div></div></div>${corpo}</body></html>`);
 }
-function imprimirFicha(p, d) {
+const FICHA_CSS = `@page{size:A4;margin:10mm}body{font-size:12.5px;line-height:1.35;margin:12px}@media print{body{margin:0}}.cab{padding-bottom:5px;margin-bottom:5px}.cab img{height:46px}h1{font-size:15px}.nome{margin:4px 0 2px;font-size:13px}
+    h2{font-size:12px;margin:12px 0 4px}td,th{padding:5px 6px}th{font-size:11px;width:45%!important}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.cols>div{min-width:0}td{word-break:break-word}
+    .ass{margin-top:48px;gap:30px;break-inside:avoid}body *{break-inside:avoid}.fp{page-break-after:always}.fp:last-child{page-break-after:auto}`;
+function fichaCorpo(p, d) {
   const linha = ([k, l]) => `<tr><th style="width:42%">${esc(l)}</th><td>${esc(d[k] && /^\d{4}-\d{2}-\d{2}$/.test(d[k]) ? dt(d[k]) + '/' + d[k].slice(0, 4) : d[k] || '')}</td></tr>`;
   // uma só folha A4: secções em duas colunas e letra compacta
   const sec = ([n, cs]) => `<h2>${n}</h2><table>${cs.map(linha).join('')}</table>`;
   const S2 = FICHA.filter(([n]) => !(p.categoria !== 'Desbravador' && n === 'Encarregado de educação'));
   const esq = S2.filter(([n]) => n !== 'Saúde' && n !== 'Autorizações'), dir = S2.filter(([n]) => n === 'Saúde' || n === 'Autorizações');
-  janelaImpressao('Ficha individual — ' + p.nome, `<p class="nome"><b>${esc(p.nome)}</b> · ${p.categoria}</p><div class="cols"><div>${esq.map(sec).join('')}</div><div>${dir.map(sec).join('')}</div></div>
-   <div class="ass"><div>Assinatura do encarregado</div><div>Assinatura do director do clube</div></div>`,
-   `@page{size:A4;margin:10mm}body{font-size:12.5px;line-height:1.35;margin:12px}@media print{body{margin:0}}.cab{padding-bottom:5px;margin-bottom:5px}.cab img{height:46px}h1{font-size:15px}.nome{margin:4px 0 2px;font-size:13px}
-    h2{font-size:12px;margin:12px 0 4px}td,th{padding:5px 6px}th{font-size:11px;width:45%!important}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.cols>div{min-width:0}td{word-break:break-word}
-    .ass{margin-top:48px;gap:30px;break-inside:avoid}body *{break-inside:avoid}`);
+  return `<p class="nome"><b>${esc(p.nome)}</b> · ${p.categoria}</p><div class="cols"><div>${esq.map(sec).join('')}</div><div>${dir.map(sec).join('')}</div></div>
+   <div class="ass"><div>Assinatura do encarregado</div><div>Assinatura do director do clube</div></div>`;
+}
+function imprimirFicha(p, d) { janelaImpressao('Ficha individual — ' + p.nome, fichaCorpo(p, d), FICHA_CSS); }
+async function imprimirFichas(ps, soPDF) { // v5.15: todas as fichas do clube num só documento, uma por página
+  if (!ps.length) return toast('Não há fichas para imprimir.', 1);
+  toast(`A carregar ${ps.length} ficha(s)…`);
+  const fs = []; for (let i = 0; i < ps.length; i += 8) fs.push(...(await Promise.all(ps.slice(i, i + 8).map((x) => api('GET', `/c/${S.clube}/fichas/${x.id}`)))));
+  const clube = S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome || '';
+  const pags = fs.map((f) => { const p = f.participante, d = { nascimento: p.nascimento, enc_nome: p.encarregado, enc_tel: p.categoria === 'Desbravador' ? p.telefone : '', ...f.dados };
+    return `<div class="fp"><div class="cab"><img src="${location.origin}/logo.png"><div><h1>Ficha individual — ${esc(p.nome)}</h1><div>${esc(S.me.evento.nome)} · ${esc(clube)}</div></div></div>${fichaCorpo(p, d)}</div>`; });
+  const html = `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>Fichas individuais — ${esc(clube)}</title><style>body{font:13px/1.45 system-ui,Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;border-bottom:1px solid #999;margin:16px 0 6px;padding-bottom:3px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eef2f8;font-size:11px}.cab{display:flex;gap:12px;align-items:center;border-bottom:3px solid #0B2A4A;padding-bottom:8px;margin-bottom:10px}.cab img{height:52px}.ass{display:flex}.ass div{flex:1;border-top:1px solid #111;text-align:center;padding-top:3px;font-size:11px}${FICHA_CSS}@media screen{.fp{border-bottom:2px dashed #bbb;margin-bottom:18px;padding-bottom:18px}}</style></head><body>${pags.join('')}</body></html>`;
+  if (soPDF) return gerarPDF(html, 'Fichas individuais — ' + clube);
+  verDoc('Fichas individuais — ' + clube, html);
 }
 
 // ===================== DOCUMENTOS OFICIAIS DO CAMPORI (preenchidos pela app) =====================
@@ -986,14 +1385,19 @@ V.avisos = async (el) => {
     if (nl.length) { S.naoLidos = 0; const d = $('#sn .dot'); if (d) d.remove(); }
     return;
   }
+  const agoraL = new Date(Date.now() + 3600e3).toISOString().slice(0, 19).replace('T', ' ');
   el.innerHTML = `<h1>Avisos</h1><p class="sub">Informações para os directores. Cada director vê-as no sino 🔔 da app; aqui sabe quem já leu.</p>
-  <div class="list">${av.map((a) => { const pc = pct(a.lidos, a.destinatarios); return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(a.titulo)}</b><small style="color:var(--mut);white-space:nowrap">${dt(a.criado_em.slice(0, 10))}</small></div>
+  ${missao() ? '<div class="acts" style="margin-bottom:12px"><button class="btn gold" id="dsq">🔥 Anúncios em destaque</button></div>' : ''}
+  <div class="list">${av.map((a) => { const pc = pct(a.lidos, a.destinatarios), fut = a.publicar_em && a.publicar_em > agoraL; return `<div class="card" style="${fut ? 'border-style:dashed;opacity:.85' : ''}">${fut ? `<div class="tag w" style="margin-bottom:6px">🕒 Agendado para ${dt(a.publicar_em.slice(0, 10))} às ${a.publicar_em.slice(11, 16)}${a.grupo ? ' · lembrete diário' : ''}</div>` : ''}<div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(a.titulo)}</b><small style="color:var(--mut);white-space:nowrap">${dt(a.criado_em.slice(0, 10))}</small></div>
     <p style="white-space:pre-wrap;margin:6px 0;font-size:14px">${esc(a.texto)}</p><small style="color:var(--mut)">Para: ${esc(paraQuem(a))} · ${esc(a.autor_nome || '')}</small>
     <div style="margin-top:8px"><small>Lido por <b>${a.lidos}</b> de ${a.destinatarios} directores com acesso</small><div class="bar ${pc < 40 ? 'r' : pc < 80 ? 'o' : ''}"><span style="width:${pc}%"></span></div></div>
     <div class="acts" style="margin-top:8px">${a.por_ler.length ? `<button class="btn sm gold" data-pl="${a.id}">Quem não leu (${a.por_ler.length})</button>` : ''}<a class="btn sm green" target="_blank" rel="noopener" href="${wa('', `*${a.titulo}*\n\n${a.texto}\n\n— ${a.autor_nome}`)}">${IC.wa} Grupo</a>${missao() || a.autor_id === S.me.user.id ? `<button class="btn sm sec" data-del="${a.id}">Apagar</button>` : ''}</div></div>`; }).join('') || '<div class="empty">Ainda não enviou avisos. Toque em + para criar.</div>'}</div>`;
   el.querySelectorAll('[data-pl]').forEach((b) => (b.onclick = () => { const a = av.find((x) => x.id === +b.dataset.pl);
     modal(`<h3>Ainda não leram: ${esc(a.titulo)}</h3><p class="sub">Toque em WhatsApp para lembrar o director.</p><div class="list">${a.por_ler.map((d) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(d.nome)}</b><small>${esc(d.clube)}</small></div>${d.telefone ? `<a class="btn sm green" target="_blank" rel="noopener" href="${wa(d.telefone, `Maranata, ${d.nome.split(' ')[0]}! Há um aviso novo na app do Campori: *${a.titulo}*. Abra a app e veja no sino 🔔: ${location.origin}`)}">${IC.wa}</a>` : ''}</div>`).join('')}</div><div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`); }));
-  el.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { if (!confirm('Apagar este aviso?')) return; await api('DELETE', '/avisos/' + b.dataset.del); render(); }));
+  el.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { const a = av.find((x) => x.id === +b.dataset.del);
+    if (a && a.grupo) { if (!confirm('Apagar este lembrete e também os próximos que ainda não saíram?')) return; await api('DELETE', '/avisos/' + a.id + '?grupo=1'); }
+    else { if (!confirm('Apagar este aviso?')) return; await api('DELETE', '/avisos/' + b.dataset.del); } render(); }));
+  if ($('#dsq', el)) $('#dsq', el).onclick = mDestaques;
   fab(mAviso);
 };
 function campoClube(id, valor = '') {
@@ -1007,12 +1411,83 @@ function mAviso() {
    <label>Para</label><select name="alvo">${M ? '<option value="todos">Todos os directores</option><option value="regiao">Uma região</option>' : '<option value="todos">Todos os directores da região</option>'}<option value="clube">Um clube</option></select>
    <div id="pr" hidden><label>Região</label><select name="regiao">${regs.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
    <div id="pc" hidden><label>Clube</label>${campoClube('qcl')}</div>
-   <div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn">Enviar aviso</button></div></form>`, (m) => {
+   <label>Quando publicar</label><select name="quando_t"><option value="agora">Agora</option><option value="agendar">Agendar para um dia e hora</option></select>
+   <div id="pq" hidden><label>Dia e hora (Luanda)</label><input type="datetime-local" name="quando">
+</div>
+   <div class="acts"><button type="button" class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="ok">Enviar aviso</button></div></form>`, (m) => {
     const f = $('#f', m); f.alvo.onchange = () => { $('#pr', m).hidden = f.alvo.value !== 'regiao'; $('#pc', m).hidden = f.alvo.value !== 'clube'; };
+    const upd = () => { const ag = f.quando_t.value === 'agendar'; $('#pq', m).hidden = !ag; $('#ok', m).textContent = ag ? 'Agendar aviso' : 'Enviar aviso'; };
+    f.quando_t.onchange = upd;
     f.onsubmit = async (e) => { e.preventDefault(); const b = { titulo: f.titulo.value, texto: f.texto.value, alvo: f.alvo.value };
+      if (f.quando_t.value === 'agendar') { if (!f.quando.value) return toast('Escolha o dia e a hora', 1); b.quando = f.quando.value; }
       if (b.alvo === 'regiao') { const r = (await api('GET', '/regioes')).find((x) => x.nome === f.regiao.value); b.regiao_id = r?.id; }
       if (b.alvo === 'clube') { const c = clubeDe($('#qcl', m).value); if (!c) return toast('Escolha um clube da lista', 1); b.clube_id = c.id; }
-      try { await api('POST', '/avisos', b); fechar(); toast('Aviso enviado'); render(); } catch (er) { toast(er.message, 1); } };
+      try { const r = await api('POST', '/avisos', b); fechar(); toast(b.quando ? `${r.n} aviso(s) agendado(s) 🕒` : 'Aviso enviado'); render(); } catch (er) { toast(er.message, 1); } };
+  });
+}
+
+// ===================== ANÚNCIOS EM DESTAQUE (tipo campanha: aparecem sempre que se abre a app) =====================
+const CORES = { laranja: ['#FF8A00', '#E52E71'], vermelho: ['#E53935', '#8E0E00'], azul: ['#1E5BB8', '#0B2A4A'], verde: ['#11998E', '#2E7D32'], roxo: ['#7F00FF', '#3A0CA3'], dourado: ['#F2C14E', '#B8860B'] };
+const ROTAS = [['', 'Sem botão'], ['pagamentos', 'Pagamentos'], ['pessoas', 'Acampantes'], ['secretaria/fichas', 'Fichas'], ['documentos', 'Documentos'], ['painel', 'Painel'], ['avisos', 'Avisos'], ['desafio', 'Desafio entre Missões']];
+function htmlDestaque(d) {
+  const [c1, c2] = CORES[d.cor] || CORES.laranja;
+  return `<div class="dq-box" style="background:linear-gradient(135deg,${c1},${c2})"><button class="dq-x-top" aria-label="Fechar">✕</button><div class="dq-sh"></div><div class="dq-em">${esc(d.emoji || '📢')}</div>
+   <div class="dq-t">${esc(d.titulo)}</div>${d.texto ? `<div class="dq-x">${esc(d.texto)}</div>` : ''}${d.vagas ? `<div class="dq-v">${htmlVagas(d.vagas)}</div>` : ''}${d.contagem_ate ? `<div class="dq-cd" data-ate="${esc(d.contagem_ate)}"></div>` : ''}
+   ${d.botao && d.rota ? `<button class="dq-b" data-r="${esc(d.rota)}">${esc(d.botao)} →</button>` : ''}<button class="dq-f">Fechar</button></div>`;
+}
+// lista de vagas do Desafio dentro do popup (actualizada enquanto está aberto)
+const htmlVagas = (L) => L.map((x) => { const f = Math.max(0, x.vagas - x.n); return `<div class="dq-vr ${f ? '' : 'ok'}"><span>${esc(x.nome)}${x.clube ? ' <small>(clubes · toda a MSC)</small>' : ''}</span><b>${f ? `${f} livre${f > 1 ? 's' : ''}` : '✓ completa'}</b><i style="width:${Math.min(100, (100 * x.n) / x.vagas)}%"></i></div>`; }).join('');
+function tickCD(root) {
+  const go = () => root.querySelectorAll('.dq-cd').forEach((e) => { const t = Math.floor((Date.parse(e.dataset.ate) - Date.now()) / 1000);
+    if (t <= 0) { e.innerHTML = '<span>Terminou</span>'; return; }
+    const u = [[Math.floor(t / 86400), 'dias'], [Math.floor((t % 86400) / 3600), 'horas'], [Math.floor((t % 3600) / 60), 'min'], [t % 60, 'seg']];
+    e.innerHTML = u.map(([v, l]) => `<div><b>${String(v).padStart(2, '0')}</b><small>${l}</small></div>`).join(''); });
+  go(); const i = setInterval(() => (document.body.contains(root) ? go() : clearInterval(i)), 1000);
+}
+async function mostrarDestaques() {
+  let L = []; try { L = await api('GET', '/destaques/ativos'); } catch (e) { return; }
+  if (!L.length) return;
+  let i = 0; const ov = document.createElement('div'); ov.className = 'dq-ov'; document.body.append(ov);
+  let vivo = null;
+  const show = () => { clearInterval(vivo); ov.innerHTML = htmlDestaque(L[i]) + (L.length > 1 ? `<div class="dq-n">${i + 1} / ${L.length}</div>` : ''); tickCD(ov);
+    if (L[i].vivo) vivo = setInterval(async () => { if (!document.body.contains(ov)) return clearInterval(vivo); try { const v = await api('GET', '/desafio/vagas'); const el = ov.querySelector('.dq-v'); if (el) el.innerHTML = htmlVagas(v.provas); } catch (e) {} }, 15000);
+    const b = ov.querySelector('.dq-b'); if (b) b.onclick = () => { ov.remove(); location.hash = '#/' + b.dataset.r; };
+    const prox = () => { i++; if (i < L.length) show(); else ov.remove(); };
+    ov.querySelector('.dq-f').onclick = prox; ov.querySelector('.dq-x-top').onclick = prox; };
+  ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
+  show();
+}
+async function mDestaques() {
+  const L = await api('GET', '/destaques'), regs = await api('GET', '/regioes'), agoraL = new Date(Date.now() + 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+  const est = (d) => (!d.ativo ? '<span class="tag">Pausado</span>' : d.fim && d.fim.slice(0, 16) < agoraL ? '<span class="tag">Terminou</span>' : d.inicio && d.inicio.slice(0, 16) > agoraL ? '<span class="tag w">Agendado</span>' : '<span class="tag ok">🔥 No ar</span>');
+  modal(`<h3>🔥 Anúncios em destaque</h3><p class="sub">Aparecem em grande, por cima da app, <b>sempre que alguém a abre</b>, entre a data de início e a de fim.</p>
+   <div class="list">${L.map((d) => `<div class="row" style="cursor:default"><span style="font-size:26px">${esc(d.emoji)}</span><div class="t"><b>${esc(d.titulo)}</b><small>${d.inicio ? dt(d.inicio.slice(0, 10)) + ' ' + d.inicio.slice(11, 16) : 'já'} → ${d.fim ? dt(d.fim.slice(0, 10)) + ' ' + d.fim.slice(11, 16) : 'sem fim'} · ${esc(d.alvo === 'regiao' ? d.regiao || 'região' : d.alvo)}</small></div>${est(d)}
+    <button class="tag" data-ve="${d.id}">👁</button><button class="tag" data-ed="${d.id}">✏️</button><button class="tag" data-pa="${d.id}">${d.ativo ? '⏸' : '▶'}</button><button class="tag no" data-ap="${d.id}">🗑</button></div>`).join('') || '<p class="sub">Ainda não há anúncios.</p>'}</div>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button><button class="btn gold" id="nv">+ Novo anúncio</button></div>`, (m) => {
+    $('#nv', m).onclick = () => mDestaqueForm(null, regs);
+    m.querySelectorAll('[data-ve]').forEach((b) => (b.onclick = () => { const ov = document.createElement('div'); ov.className = 'dq-ov'; ov.innerHTML = htmlDestaque(L.find((d) => d.id === +b.dataset.ve)); document.body.append(ov); tickCD(ov); ov.querySelectorAll('button').forEach((x) => (x.onclick = () => ov.remove())); }));
+    m.querySelectorAll('[data-ed]').forEach((b) => (b.onclick = () => mDestaqueForm(L.find((d) => d.id === +b.dataset.ed), regs)));
+    m.querySelectorAll('[data-pa]').forEach((b) => (b.onclick = async () => { const d = L.find((x) => x.id === +b.dataset.pa); await api('POST', '/destaques/' + d.id, { so_ativo: !d.ativo }); mDestaques(); }));
+    m.querySelectorAll('[data-ap]').forEach((b) => (b.onclick = async () => { if (!confirm('Apagar este anúncio?')) return; await api('DELETE', '/destaques/' + b.dataset.ap); mDestaques(); }));
+  });
+}
+function mDestaqueForm(d, regs) {
+  d = d || { emoji: '🚌', cor: 'laranja', alvo: 'todos', rota: 'pagamentos', botao: 'Reportar agora', contagem_ate: S.me.fecho || '' };
+  const loc = (x) => (x ? x.slice(0, 16).replace(' ', 'T') : ''), cdl = d.contagem_ate ? new Date(Date.parse(d.contagem_ate) + 3600e3).toISOString().slice(0, 16) : '';
+  modal(`<h3>${d.id ? 'Editar' : 'Novo'} anúncio em destaque</h3><form id="f">
+   <div class="fl"><div style="flex:0 0 90px"><label>Emoji</label><input name="emoji" value="${esc(d.emoji)}" maxlength="8"></div><div><label>Cor</label><select name="cor">${Object.keys(CORES).map((k) => `<option ${k === d.cor ? 'selected' : ''}>${k}</option>`).join('')}</select></div></div>
+   <label>Título (curto e forte)</label><input name="titulo" required maxlength="90" value="${esc(d.titulo || '')}" placeholder="ÚLTIMAS HORAS! Reporte o transporte">
+   <label>Texto</label><textarea name="texto" maxlength="400" placeholder="Os reportes fecham na quarta-feira, 16/12, às 17h30.">${esc(d.texto || '')}</textarea>
+   <label>Contagem decrescente até (hora de Luanda; vazio = sem contagem)</label><input type="datetime-local" name="cd" value="${cdl}">
+   <div class="fl"><div><label>Botão</label><input name="botao" value="${esc(d.botao || '')}" placeholder="Reportar agora"></div><div><label>Leva para</label><select name="rota">${ROTAS.map(([k, n]) => `<option value="${k}" ${k === d.rota ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+   <div class="fl"><div><label>Começa</label><input type="datetime-local" name="inicio" value="${loc(d.inicio)}"></div><div><label>Termina</label><input type="datetime-local" name="fim" value="${loc(d.fim)}"></div></div>
+   <label>Para quem</label><select name="alvo"><option value="todos">Todos</option><option value="directores">Só directores</option><option value="regionais">Só regionais</option><option value="regiao">Uma região</option></select>
+   <div id="rg" hidden><label>Região</label><select name="regiao_id">${regs.map((r) => `<option value="${r.id}" ${r.id === d.regiao_id ? 'selected' : ''}>${esc(r.nome)}</option>`).join('')}</select></div>
+   <div class="acts"><button type="button" class="btn sec" id="pv">👁 Pré-visualizar</button><button class="btn">${d.id ? 'Guardar' : 'Publicar anúncio'}</button></div></form>`, (m) => {
+    const f = $('#f', m); f.alvo.value = d.alvo || 'todos'; const ar = () => ($('#rg', m).hidden = f.alvo.value !== 'regiao'); f.alvo.onchange = ar; ar();
+    const ler = () => ({ titulo: f.titulo.value, texto: f.texto.value, emoji: f.emoji.value, cor: f.cor.value, botao: f.botao.value, rota: f.rota.value, contagem_ate: f.cd.value ? new Date(f.cd.value + ':00+01:00').toISOString() : '', inicio: f.inicio.value, fim: f.fim.value, alvo: f.alvo.value, regiao_id: f.regiao_id.value });
+    $('#pv', m).onclick = () => { const ov = document.createElement('div'); ov.className = 'dq-ov'; ov.innerHTML = htmlDestaque(ler()); document.body.append(ov); tickCD(ov); ov.querySelectorAll('button').forEach((x) => (x.onclick = () => ov.remove())); };
+    f.onsubmit = async (e) => { e.preventDefault(); try { await api('POST', '/destaques' + (d.id ? '/' + d.id : ''), ler()); toast('Anúncio guardado 🔥'); mDestaques(); } catch (er) { toast(er.message, 1); } };
   });
 }
 
@@ -1032,14 +1507,17 @@ V.secretaria = async (el) => {
    <div class="card kpi gold"><small>Por analisar</small><b>${d.sugestoes.length}</b><i>detectados pela app</i></div>
    <div class="card kpi green"><small>Resolvidos</small><b>${d.casos.filter((k) => k.estado === 'Resolvido').length}</b><i>últimos 14 dias</i></div>
    <div class="card kpi"><small>Inscritos oficiais</small><b>${d.oficiais}/${d.clubes}</b><i>clubes com o número oficial</i></div></div>
+  ${M ? `<div class="card" style="margin-top:12px;border:2px solid var(--gold,#D4920F)"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+    <div><b style="font-size:17px">🚌 Casos de transporte</b><div class="sub" style="margin:2px 0 0">${d.transp_pend ? `<b>${d.transp_pend}</b> pessoa(s) pagas no clube à espera de decisão` : 'Nenhum pagamento pendente'}</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="tp1">Pendentes${d.transp_pend ? ` (${d.transp_pend})` : ''}</button><button class="btn sec sm" id="tp2">🔎 Procurar pessoa</button><button class="btn sec sm" id="tp3">✏️ Nome de clube</button></div></div></div>` : ''}
   ${d.oficiais < d.clubes && M ? `<div class="ro" style="margin-top:12px">Para a app detectar listas incompletas e clubes sem lista, carregue os <b>inscritos oficiais</b> de cada clube (botão em baixo).</div>` : ''}
   <div class="tools" style="margin-top:12px"><input type="search" id="sq" placeholder="Procurar clube, assunto ou responsável…" value="${esc(F.q)}">
    ${M ? `<select id="sr"><option value="">Todas as regiões</option>${regs.map((r) => `<option ${F.reg === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}
    <select id="st"><option value="">Todos os assuntos</option>${Object.entries(TIPOS).map(([k, n]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-  <h2>Por analisar <small style="color:var(--mut);font-weight:400">(${sug.length})</small></h2>
+  <h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px">Por analisar <small style="color:var(--mut);font-weight:400;margin-right:auto">(${sug.length})</small>${M && sug.length ? `<button class="btn sec sm" id="lsx">🧹 Limpar ${F.tipo || F.reg ? 'os filtrados' : 'todos'}</button>` : ''}</h2>
   <div class="list" id="lsg">${sug.map((x, i) => `<div class="row" style="cursor:default" data-i="${i}" data-txt="${txt(x)}"><div class="t"><b>${esc(x.titulo)}</b><small>${esc(x.clube)} · ${esc(x.regiao)}</small>
     <div><span class="tag b">${TIPOS[x.tipo]}</span>${x.prioridade === 'Alta' ? '<span class="tag no">Alta</span>' : ''}</div></div>
-    <div class="v">${M ? `<button class="btn sm" data-sg="${d.sugestoes.indexOf(x)}">Abrir caso</button>` : ''}${x.dir_tel ? `<br><a class="tag ok" target="_blank" rel="noopener" href="${wa(x.dir_tel, `Maranata, ${x.dir_nome.split(' ')[0]}! Sobre o clube ${x.clube} (Campori): ${x.titulo}.`)}">WhatsApp</a>` : ''}</div></div>`).join('') || '<div class="alert ok">✅ Nada por analisar.</div>'}</div>
+    <div class="v">${M ? `<button class="btn sm" data-sg="${d.sugestoes.indexOf(x)}">Abrir caso</button> <button class="btn sec sm" data-dp="${d.sugestoes.indexOf(x)}" title="Dispensar: não volta a aparecer">✕</button>` : ''}${x.dir_tel ? `<br><a class="tag ok" target="_blank" rel="noopener" href="${wa(x.dir_tel, `Maranata, ${x.dir_nome.split(' ')[0]}! Sobre o clube ${x.clube} (Campori): ${x.titulo}.`)}">WhatsApp</a>` : ''}</div></div>`).join('') || '<div class="alert ok">✅ Nada por analisar.</div>'}</div>
   ${sug.length > 15 ? `<div class="acts"><button class="btn sec" id="vt">${verTodasSug ? 'Mostrar menos' : `Ver todos (${sug.length})`}</button></div>` : ''}
   <h2>Casos</h2><div class="chips">${[['abertos', 'Em aberto'], ['resolvidos', 'Resolvidos'], ['todos', 'Todos']].map(([k, n]) => `<button data-e="${k}" class="${F.estado === k ? 'on' : ''}">${n}</button>`).join('')}</div>
   <div class="list" id="lcs">${cs.map((k) => `<div class="row" data-k="${k.id}" data-txt="${txt(k)}"><div class="t"><b>${esc(k.titulo)}</b><small>${esc(k.clube || 'Geral')}${k.regiao ? ' · ' + esc(k.regiao) : ''}${k.responsavel ? ' · 👤 ' + esc(k.responsavel) : ''} · ${dt(k.atualizado_em.slice(0, 10))}${k.notas ? ' · 📝 ' + k.notas : ''}</small>
@@ -1055,11 +1533,68 @@ V.secretaria = async (el) => {
   el.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { F.estado = b.dataset.e; redesenhar(); }));
   if ($('#vt')) $('#vt').onclick = () => { verTodasSug = !verTodasSug; $('#vt').textContent = verTodasSug ? 'Mostrar menos' : `Ver todos (${sug.length})`; aplica(); };
   el.querySelectorAll('[data-sg]').forEach((b) => (b.onclick = () => mNovoCaso(d.sugestoes[+b.dataset.sg])));
+  const dispensa = async (L) => { try { await api('POST', '/casos/dispensar', { itens: L.map((x) => ({ clube_id: x.clube_id, tipo: x.tipo })) }); toast(`${L.length} dispensado(s)`); render(); } catch (e) { toast(e.message, 1); } };
+  el.querySelectorAll('[data-dp]').forEach((b) => (b.onclick = () => dispensa([d.sugestoes[+b.dataset.dp]])));
+  if ($('#lsx')) $('#lsx').onclick = () => { if (confirm(`Dispensar ${sug.length} assunto(s) de "Por analisar"? Não voltam a aparecer (os casos já abertos não mudam).`)) dispensa(sug); };
+  if ($('#tp1')) { $('#tp1').onclick = mTranspPendentes; $('#tp2').onclick = mProcurarPessoa; $('#tp3').onclick = mNomeClube; }
   el.querySelectorAll('[data-k]').forEach((r) => (r.onclick = () => mCaso(+r.dataset.k)));
   $('#ex').onclick = () => baixar('secretaria_casos.csv', csv(['Assunto', 'Tipo', 'Clube', 'Região', 'Estado', 'Prioridade', 'Responsável', 'Criado', 'Actualizado'], d.casos.map((k) => [k.titulo, TIPOS[k.tipo] || k.tipo, k.clube, k.regiao, k.estado, k.prioridade, k.responsavel, k.criado_em, k.atualizado_em])));
   if ($('#io')) $('#io').onclick = mImportarOficiais;
   if (M) fab(() => mNovoCaso({}));
 };
+// ---- Casos de transporte (Missão): resolver sem SQL ----
+async function mTranspPendentes() {
+  modal('<div class="empty">A carregar…</div>');
+  let L; try { L = await api('GET', '/tcasos/pendentes'); } catch (e) { fechar(); return toast(e.message, 1); }
+  const G = {}; for (const x of L) ((G[x.regiao] ||= {})[x.clube] ||= []).push(x);
+  const acao = async (ids, a, msg) => { try { await api('POST', '/tcasos/acao', { ids, acao: a }); toast(msg); mTranspPendentes(); render(); } catch (e) { toast(e.message, 1); } };
+  modal(`<h3>🚌 Transporte pendente</h3><p class="sub">Pagos no clube e ainda não validados. ✅ Validar = conta como pago · ❌ Não pago = tira a marca de pago.</p>
+   ${L.length ? Object.entries(G).map(([r, C]) => `<h4 style="margin:14px 0 6px">${esc(r)}</h4>${Object.entries(C).map(([c, P]) => `<div class="card" style="padding:10px 12px;margin-bottom:8px">
+     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(c)} <small style="color:var(--mut)">(${P.length})</small></b>
+      <span><button class="btn sm" data-vc="${P.map((x) => x.id).join(',')}" data-n="${esc(c)}">✅ Validar todos</button> <button class="btn red sm" data-nc="${P.map((x) => x.id).join(',')}" data-n="${esc(c)}">❌ Todos não pago</button></span></div>
+     ${P.map((x) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(x.nome)} <small style="color:var(--mut)">· ${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</small></span>
+       <span style="white-space:nowrap"><button class="btn sm" data-v="${x.id}" title="Validar">✅</button> <button class="btn red sm" data-np="${x.id}" title="Não pago">❌</button></span></div>`).join('')}</div>`).join('')}`).join('')
+     : '<div class="empty">🎉 Não há pagamentos pendentes.</div>'}
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
+    m.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => acao([+b.dataset.v], 'validar', 'Validado ✓')));
+    m.querySelectorAll('[data-np]').forEach((b) => (b.onclick = () => acao([+b.dataset.np], 'naopago', 'Marcado como não pago')));
+    m.querySelectorAll('[data-vc]').forEach((b) => (b.onclick = () => { const ids = b.dataset.vc.split(',').map(Number); if (confirm(`Validar o transporte das ${ids.length} pessoa(s) do ${b.dataset.n}?`)) acao(ids, 'validar', `${ids.length} validado(s) ✓`); }));
+    m.querySelectorAll('[data-nc]').forEach((b) => (b.onclick = () => { const ids = b.dataset.nc.split(',').map(Number); if (confirm(`Marcar as ${ids.length} pessoa(s) do ${b.dataset.n} como NÃO pagas?`)) acao(ids, 'naopago', `${ids.length} marcado(s) como não pago`); }));
+  });
+}
+function mProcurarPessoa(q0 = '') {
+  modal(`<h3>🔎 Procurar pessoa</h3><p class="sub">Escreva pelo menos 3 letras do nome ou do clube.</p><input id="pq" value="${esc(q0)}" placeholder="Ex.: Analtina, Eliseu, Teofania…" autocomplete="off"><div id="pr" style="margin-top:8px"></div>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`, (m) => {
+    let t; const est = (x) => (x.desistiu ? '<span class="tag no">Desistiu</span>' : x.transp_validado ? '<span class="tag ok">Validado</span>' : x.pago_transporte ? '<span class="tag w">Pago no clube</span>' : '<span class="tag">Não pago</span>');
+    const busca = async () => { const q = $('#pq', m).value.trim(); if (q.length < 3) { $('#pr', m).innerHTML = ''; return; }
+      try { const L = await api('GET', '/tcasos/procurar?q=' + encodeURIComponent(q));
+        $('#pr', m).innerHTML = L.length ? L.map((x, i) => `<div class="row" data-i="${i}"><div class="t"><b>${esc(x.nome)}</b><small>${esc(x.clube)} · ${esc(x.regiao)} · ${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</small></div><div class="v">${est(x)}</div></div>`).join('') : '<div class="empty">Ninguém encontrado.</div>';
+        $('#pr', m).querySelectorAll('[data-i]').forEach((r) => (r.onclick = () => mFichaPessoa(L[+r.dataset.i], q)));
+      } catch (e) { toast(e.message, 1); } };
+    $('#pq', m).oninput = () => { clearTimeout(t); t = setTimeout(busca, 350); }; $('#pq', m).focus(); if (q0) busca();
+  });
+}
+function mFichaPessoa(x, q) {
+  const vai = (b) => api('PUT', '/tcasos/pessoa/' + x.id, b).then(() => { toast('Guardado ✓'); render(); mProcurarPessoa(q); }).catch((e) => toast(e.message, 1));
+  modal(`<h3>${esc(x.nome)}</h3><p class="sub">${esc(x.clube)} · ${esc(x.regiao)}</p>
+   <div class="card" style="padding:10px 12px"><b>Transporte:</b> ${x.desistiu ? 'desistiu' : x.transp_validado ? '✅ validado' : x.pago_transporte ? '🟡 pago no clube, não validado' : '❌ não pago'}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${!x.transp_validado ? '<button class="btn sm" id="fv">✅ Validar transporte</button>' : ''}${x.transp_validado || x.pago_transporte ? '<button class="btn red sm" id="fn">❌ Passar a não pago</button>' : ''}${x.desistiu ? '<button class="btn gold sm" id="fd">↩️ Anular desistência</button>' : ''}</div></div>
+   <label>Nome</label><input id="fnm" value="${esc(x.nome)}"><label>Categoria</label><select id="fct"><option value="Desbravador" ${x.categoria === 'Desbravador' ? 'selected' : ''}>Desbravador</option><option value="Direção" ${x.categoria !== 'Desbravador' ? 'selected' : ''}>Direcção</option></select>
+   <div class="acts"><button class="btn sec" id="fb">← Voltar</button><button class="btn" id="fs">Guardar nome e categoria</button></div>`, (m) => {
+    $('#fb', m).onclick = () => mProcurarPessoa(q);
+    $('#fs', m).onclick = () => vai({ nome: $('#fnm', m).value, categoria: $('#fct', m).value });
+    if ($('#fv', m)) $('#fv', m).onclick = () => vai({ transp: 'validar', desistiu: x.desistiu ? 0 : undefined });
+    if ($('#fn', m)) $('#fn', m).onclick = () => { if (confirm(`Passar ${x.nome} a NÃO pago?`)) vai({ transp: 'naopago' }); };
+    if ($('#fd', m)) $('#fd', m).onclick = () => { if (confirm(`Anular a desistência de ${x.nome}? Volta à lista de quem vai ao Campori.`)) vai({ desistiu: 0 }); };
+  });
+}
+function mNomeClube() {
+  modal(`<h3>✏️ Corrigir o nome de um clube</h3><label>Clube</label>${campoClube('ncl')}<label>Nome correcto</label><input id="nnm" placeholder="Ex.: Tribo de José">
+   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="nok">Guardar</button></div>`, (m) => {
+    $('#nok', m).onclick = async () => { const c = clubeDe($('#ncl', m).value.trim()); if (!c) return toast('Escolha o clube da lista', 1);
+      try { await api('PUT', '/tcasos/clube/' + c.id, { nome: $('#nnm', m).value }); toast('Nome do clube corrigido ✓'); fechar(); location.reload(); } catch (e) { toast(e.message, 1); } };
+  });
+}
 function mNovoCaso(x) {
   const c = S.clubes.find((y) => y.id === x.clube_id);
   modal(`<h3>${x.titulo ? 'Abrir caso' : 'Novo caso'}</h3><form id="f"><label>Clube</label>${campoClube('qcl', c ? c.nome + ' · ' + c.regiao : '')}<p class="sub" style="margin:4px 0 0">Deixe vazio para um assunto geral.</p>
@@ -1150,13 +1685,15 @@ V.clube = async (el) => {
 V.geral = async (el) => {
   const ls = await api('GET', '/visao'), ev = S.me.evento, h = S.me.hoje, M = missao(), f = dias(h, ev.inicio);
   const s = (k, l = ls) => l.reduce((a, c) => a + (c[k] || 0), 0);
-  const n = s('n'), dbv = s('dbv'), dir = s('dir'), npd = s('pedidos'), vao = s('vao'), vdbv = s('vao_dbv'), nd = s('desist');
+  const n = s('n'), dbv = s('dbv'), dir = s('dir'), npd = s('pedidos'), vao = s('vao'), vdbv = s('vao_dbv'), nd = s('desist'), porRep = s('transp_porrep');
   const dm = {}; for (const c of ls) for (const [k, q] of Object.entries(c.desist_m || {})) { const kk = k.split(' — ')[0]; dm[kk] = (dm[kk] || 0) + q; }
   const regs = {}; for (const c of ls) (regs[c.regiao] ||= []).push(c);
   const att = ALERTAS.map(([k, t, fn]) => [k, k === 'nomes' ? `${t} (${oficiais(ls).sem} nomes em falta)` : t, ls.filter(fn).length]).filter((x) => x[2]);
   const top = [...ls].sort((a, b) => b.n - a.n).slice(0, 5);
   el.innerHTML = `<div class="print-h"><b>${esc(ev.nome)}</b> — Painel geral — ${dt(h)}</div>
   ${npd ? `<div class="alert" style="cursor:pointer" id="vp">📨 <b>${npd} pedido(s)</b> de inclusão/retirada à espera de resposta.</div>` : ''}
+  <a class="alert dsf" href="#/embarque">🚌 <b>Embarque</b>: escaneie os cartões QR ou marque pela lista na hora de subir nos autocarros.</a>
+  <a class="alert dsf" href="#/investidura">🎖️ <b>Investidura · Dupla Liderança</b>: ${M ? 'veja e aprove os candidatos registados pelos regionais' : 'registe os candidatos da sua região'}.</a>
   ${s('rem_pend') ? `<div class="alert" style="cursor:pointer" id="vr">🚌 <b>${s('rem_pend')} reporte(s) de transporte</b> à espera de validação.</div>` : ''}
   <h1>${M ? 'Missão Sul de Luanda e Cabinda' : 'Região ' + esc(S.me.regiao?.nome || '')}</h1><p class="sub">${esc(ev.nome)}</p>
   <div class="card hero"><small>${f >= 0 ? 'Dias até à partida' : 'Campori a decorrer'}</small><div class="big">${Math.max(0, f)}</div><small>${esc(ev.local)} · ${dt(ev.inicio)} a ${dt(ev.fim)}</small>
@@ -1165,11 +1702,11 @@ V.geral = async (el) => {
    <div class="card kpi"><small>Inscritos (oficial)</small><b>${oficiais(ls).of.toLocaleString('pt-PT')}</b><i>${n} com nome na app (${dbv} dbv · ${dir} direcção)${oficiais(ls).sem ? ` · <span style="color:var(--red)">${oficiais(ls).sem} sem nome</span>` : ''}</i></div>
    <div class="card kpi"><small>Clubes</small><b>${ls.length}</b><i>${ls.filter((c) => c.dir_id).length} com director na app</i></div>
    <div class="card kpi ${pct(s('recebido'), s('devido')) >= 80 ? 'green' : 'gold'}"><small>Pagamentos</small><b>${pct(s('recebido'), s('devido'))}%</b><i>${kz(s('recebido'))} de ${kz(s('devido'))}</i></div>
-   <div class="card kpi green"><small>Vão ao Campori</small><b>${vao}</b><i>${vdbv} dbv · ${s('vao_dir')} direcção</i></div>
+   <div class="card kpi green"><small>Inscritos confirmados</small><b>${vao}</b><i>${vdbv} dbv · ${s('vao_dir')} direcção · sem as desistências (o transporte conta-se à parte)</i></div>
    <div class="card kpi ${nd ? 'red' : ''}" id="kdz" style="cursor:pointer"><small>Desistências</small><b>${nd}</b><i>${Object.entries(dm).sort((a, b) => b[1] - a[1]).map(([k, q]) => `${esc(k)} ${q}`).join(' · ') || 'nenhuma'}</i></div>
-   <div class="card kpi"><small>Com tudo pago</small><b>${s('pagos')}</b><i>de ${vao} que vão (validado)</i></div>
-   <div class="card kpi green" id="kt" style="cursor:pointer"><small>Transporte validado</small><b>${s('transp_val')}</b><i>${kz(s('transp_val') * ev.transporte)} · ${s('transp_rep')} à espera de validação</i></div>
-   <div class="card kpi"><small>Transporte recolhido nos clubes</small><b>${s('transp_rec')}</b><i>${kz(s('transp_rec') * ev.transporte)}, segundo os directores</i></div>
+   <div class="card kpi"><small>Com tudo pago</small><b>${s('pagos')}</b><i>de ${vao} inscritos (inscrição + transporte validado + contribuições)</i></div>
+   <div class="card kpi green" id="kt" style="cursor:pointer"><small>Transporte validado</small><b>${s('transp_val')}</b><i>${kz(s('transp_val') * ev.transporte)} · + ${s('transp_rep')} reportados, à espera da Missão</i></div>
+   <div class="card kpi"><small>Pago no clube, por reportar</small><b>${porRep}</b><i>${kz(porRep * ev.transporte)} · o director marcou mas ainda não enviou à Missão</i></div>
   </div>
   <div class="card" style="margin-top:12px">${barra('Pagamentos', pct(s('recebido'), s('devido')))}${barra('Autorizações dos pais', pct(vdbv - s('sem_aut'), vdbv))}${barra('Fichas médicas', pct(vao - s('sem_ficha'), vao))}${barra('Fichas individuais completas', pct(s('fichas'), vao))}${barra('Material individual (média)', ls.length ? Math.round(s('pct_material') / ls.length) : 0)}${barra('Checklist dos clubes', pct(s('feitas'), s('total')))}${barra('Clubes com director na app', pct(ls.filter((c) => c.dir_id).length, ls.length))}</div>
   <h2>Pontos de atenção</h2>
@@ -1181,7 +1718,7 @@ V.geral = async (el) => {
     : `<div class="acts" style="margin-top:0"><a class="btn sec" href="#/visao">Ver os ${ls.length} clubes</a></div>`}
   <h2>Clubes com mais acampantes</h2>
   <div class="list">${top.map((c, i) => `<div class="row" data-id="${c.id}"><span class="chk" style="border:0;font-weight:800">${i + 1}</span><div class="t"><b>${esc(c.nome)}</b><small>${esc(c.regiao)}</small></div><b>${c.n}</b></div>`).join('')}</div>
-  <div class="acts noprint"><button class="btn sec" onclick="print()">${IC.print} Imprimir / PDF</button></div>`;
+  <div class="acts noprint"><button class="btn sec" onclick="imprimirPagina()">${IC.print} Imprimir / PDF</button></div>`;
   el.querySelectorAll('[data-a]').forEach((r) => (r.onclick = () => verClubes('', r.dataset.a)));
   el.querySelectorAll('[data-r]').forEach((r) => (r.onclick = () => verClubes(r.dataset.r, '')));
   el.querySelectorAll('.row[data-id]').forEach((r) => (r.onclick = () => { S.clube = +r.dataset.id; st.set('cs_clube', S.clube); location.hash = '#/clube/painel'; }));
@@ -1236,15 +1773,17 @@ function mostraSenha(nome, r, tel) {
 }
 // Missão: criar os acessos dos directores de uma vez (um pedido por clube, para não exceder os limites do servidor)
 function mAcessosLote(ls) {
-  const regs = [...new Set(ls.map((c) => c.regiao))].sort(); let rg = '';
+  const regs = [...new Set(ls.map((c) => c.regiao))].sort(); let rg = '', refaz = false;
   const desenhar = () => {
-    const f = ls.filter((c) => !c.dir_id && (!rg || c.regiao === rg)), ok = f.filter((c) => c.contacto_nome && c.contacto_tel), sem = f.filter((c) => !(c.contacto_nome && c.contacto_tel));
+    const f = ls.filter((c) => (!c.dir_id || (refaz && c.dir_novo)) && (!rg || c.regiao === rg)), tem = (c) => c.dir_id || (c.contacto_nome && c.contacto_tel), ok = f.filter(tem), sem = f.filter((c) => !tem(c)), novos = ls.filter((c) => c.dir_id && c.dir_novo && (!rg || c.regiao === rg)).length;
     $('.sheet').innerHTML = `<h3>Acessos em lote</h3><p class="sub">Cria o acesso do director de cada clube que ainda não tem, com o nome e o telefone guardados no contacto do clube. Cada um recebe uma senha provisória e tem de a trocar no primeiro acesso.</p>
      <label>Região</label><select id="lr"><option value="">Todas as regiões</option>${regs.map((r) => `<option ${r === rg ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+     <label class="chk" style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-weight:500"><input type="checkbox" id="rf" ${refaz ? 'checked' : ''} style="width:auto;margin-top:3px"><span><b>Refazer</b>: gerar senhas novas para os directores que já têm acesso mas <b>ainda não entraram</b> (${novos}). As senhas antigas deixam de funcionar.</span></label>
      <div class="alert ok" style="margin-top:12px">✅ <b>${ok.length}</b> clube(s) prontos a receber acesso.</div>
      ${sem.length ? `<div class="alert">⚠️ <b>${sem.length}</b> sem nome ou telefone do director (complete em ⚙️ Gerir → Contacto):<br><small>${sem.map((c) => esc(c.nome)).join(', ')}</small></div>` : ''}
      <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button>${ok.length ? `<button class="btn" id="go">Criar ${ok.length} acesso(s)</button>` : ''}</div>`;
     $('#lr').onchange = (e) => { rg = e.target.value; desenhar(); };
+    $('#rf').onchange = (e) => { refaz = e.target.checked; desenhar(); };
     if ($('#go')) $('#go').onclick = () => criar(ok);
   };
   const criar = async (ok) => {
@@ -1252,7 +1791,7 @@ function mAcessosLote(ls) {
     const res = [], err = [];
     for (const [i, c] of ok.entries()) {
       $('.sheet').innerHTML = `<h3>A criar acessos…</h3><p>${i + 1} de ${ok.length}: <b>${esc(c.nome)}</b></p><div class="bar"><span style="width:${pct(i, ok.length)}%"></span></div><p class="sub">Não feche esta janela.</p>`;
-      try { res.push({ c, r: await api('POST', '/contas', { nome: c.contacto_nome, telefone: c.contacto_tel, papel: 'director', clube_id: c.id }) }); }
+      try { res.push({ c: { ...c, contacto_nome: c.contacto_nome || c.dir_nome, contacto_tel: c.contacto_tel || c.dir_tel }, r: c.dir_id ? await api('POST', `/contas/${c.dir_id}/senha`) : await api('POST', '/contas', { nome: c.contacto_nome, telefone: c.contacto_tel, papel: 'director', clube_id: c.id }) }); }
       catch (e) { err.push({ c, e: e.message }); }
     }
     CACHE.clear?.();
@@ -1335,11 +1874,24 @@ async function mCoordenacao() {
   });
 }
 async function mRegionais() {
-  const [rs, regs] = await Promise.all([api('GET', '/contas'), api('GET', '/regioes')]);
-  modal(`<h3>Regionais</h3><div class="list">${rs.map((r) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(r.nome)}</b><small>${esc(r.regiao)} · ${esc(r.telefone || r.email)}</small></div><button class="tag b" data-rs="${r.id}">Repor senha</button></div>`).join('') || '<p class="sub">Ainda sem regionais.</p>'}</div>
+  const [rs, regs, RG] = await Promise.all([api('GET', '/contas'), api('GET', '/regioes'), api('GET', '/registos')]);
+  const link = `${location.origin}/#/registo?c=${RG.codigo}`, FN = { vice: 'Vice-regional', regional: 'Regional' };
+  const msgLink = `Maranata, queridos Regionais! 🙏🏽\n\nPara terem acesso à app do *Campori 2026*, registem-se neste link:\n${link}\n\nPreencham o nome, o telefone, a região e escolham uma senha. Depois de a Coordenação confirmar, entrem com o vosso *telefone* e a *senha que escolheram*.\n\n_Coordenação dos Desbravadores da MSC_`;
+  modal(`<h3>Regionais</h3>
+   <div class="card" style="background:var(--bg)"><b>📝 Link de registo para Regionais</b><p class="sub" style="margin:4px 0 8px">Envie no grupo. Cada regional regista-se e escolhe a senha; o acesso só funciona depois de o aceitar aqui.</p>
+    <input readonly value="${esc(link)}" id="lnk" onclick="this.select()"><div class="acts" style="margin-top:8px"><button class="btn sec" id="cpl">Copiar link</button><a class="btn green" target="_blank" rel="noopener" href="${wa('', msgLink)}">${IC.wa} Enviar no WhatsApp</a><button class="btn sec" id="ncd">Trocar código</button></div></div>
+   <h3 style="margin-top:14px">Pedidos de acesso (${RG.pedidos.length})</h3>
+   <div class="list">${RG.pedidos.map((x) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(x.nome)}</b><small>${esc(FN[x.funcao] || 'Regional')} · ${esc(x.regiao || '')} · ${esc(x.telefone)}</small></div><button class="tag ok" data-ac="${x.id}">✅ Aceitar</button><button class="tag no" data-rc="${x.id}">❌</button></div>`).join('') || '<p class="sub">Sem pedidos pendentes.</p>'}</div>
+   <h3 style="margin-top:14px">Regionais com acesso (${rs.length})</h3><div class="list">${rs.map((r) => `<div class="row" style="cursor:default"><div class="t"><b>${esc(r.nome)}</b><small>${esc(r.regiao)} · ${esc(r.telefone || r.email)}</small></div><button class="tag b" data-rs="${r.id}">Repor senha</button></div>`).join('') || '<p class="sub">Ainda sem regionais.</p>'}</div>
    <h3 style="margin-top:16px">Novo regional</h3><form id="f"><label>Nome</label><input name="nome" required><div class="fl"><div><label>Telefone</label><input name="telefone" inputmode="tel" required></div><div><label>Região</label><select name="regiao_id">${regs.map((r) => `<option value="${r.id}">${esc(r.nome)}</option>`).join('')}</select></div></div>
    <div class="acts"><button type="button" class="btn sec" onclick="fechar()">Fechar</button><button class="btn">Criar acesso</button></div></form>`, (m) => {
     m.querySelectorAll('[data-rs]').forEach((b) => (b.onclick = async () => { const r = rs.find((x) => x.id === +b.dataset.rs); mostraSenha(r.nome, await api('POST', `/contas/${r.id}/senha`), r.telefone); }));
+    $('#cpl', m).onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copiado ✓'); } catch { $('#lnk', m).select(); document.execCommand('copy'); toast('Link copiado ✓'); } };
+    $('#ncd', m).onclick = async () => { if (!confirm('Trocar o código do link? O link antigo deixa de funcionar.')) return; await api('POST', '/registos/codigo'); mRegionais(); };
+    m.querySelectorAll('[data-rc]').forEach((b) => (b.onclick = async () => { const x = RG.pedidos.find((y) => y.id === +b.dataset.rc); if (!confirm(`Recusar o pedido de ${x.nome}?`)) return; await api('POST', `/registos/${x.id}`, { aceitar: false }); toast('Pedido recusado'); mRegionais(); }));
+    m.querySelectorAll('[data-ac]').forEach((b) => (b.onclick = async () => { const x = RG.pedidos.find((y) => y.id === +b.dataset.ac); await api('POST', `/registos/${x.id}`, { aceitar: true });
+      const txt = `Maranata, ${x.nome.split(' ')[0]}! ✅ O seu acesso de *${FN[x.funcao] || 'Regional'}* (${x.regiao}) à app do *Campori 2026* foi aprovado.\n\n🔗 ${location.origin}\n👤 Login: ${x.telefone}\n🔑 Senha: a que escolheu no registo\n\nDeus abençoe!`;
+      modal(`<h3>Acesso aprovado ✅</h3><p><b>${esc(x.nome)}</b> já pode entrar com o telefone <b>${esc(x.telefone)}</b> e a senha que escolheu.</p><div class="acts"><a class="btn green" target="_blank" rel="noopener" href="${wa(x.telefone, txt)}">${IC.wa} Avisar no WhatsApp</a><button class="btn sec" id="vt">Voltar aos regionais</button></div>`, (m2) => ($('#vt', m2).onclick = mRegionais)); }));
     $('#f', m).onsubmit = async (e) => { e.preventDefault(); const b = { nome: e.target.nome.value, telefone: e.target.telefone.value, regiao_id: +e.target.regiao_id.value, papel: 'regional' };
       try { mostraSenha(b.nome, await api('POST', '/contas', b), b.telefone); } catch (er) { toast(er.message, 1); } };
   });
@@ -1373,3 +1925,112 @@ function mSenha(obrig) {
   });
 }
 iniciar();
+
+// ---- v5.15: transporte — polo de recolha, cartões QR e controlo de embarque ----
+const PARTIDA = '27/12/2026 às 04h00';
+const carregaJS = (src, g) => (window[g] ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Sem internet para carregar o leitor')); document.head.append(s); }));
+const qrSVG = (txt, px = 4) => { const q = qrcode(0, 'M'); q.addData(txt); q.make(); return q.createSvgTag({ cellSize: px, margin: 2, scalable: true }); };
+const SIM = (b) => (b === null ? '' : b ? '✅' : '❌');
+const estadoEmb = (x) => (x.embarcou ? '<span class="tag ok">🚌 Embarcou</span>' : x.falta.length ? `<span class="tag no">Falta: ${x.falta.map((k) => ({ transporte: 'transporte', ficha: 'ficha', autorizacao: 'autorização' })[k]).join(', ')}</span>` : '<span class="tag b">Pronto</span>');
+
+async function bannerTransporte(el) { // aviso no painel do director
+  let d; try { d = await api('GET', '/embarque/clube'); } catch { return; }
+  if (!d.polos.length) return;
+  const box = document.createElement('div');
+  box.innerHTML = `<div class="card emb-b"><b>🚌 Transporte · partida ${PARTIDA}</b>${d.polos.map((q) => `<div style="margin-top:6px">📍 Polo de recolha: <b>${esc(q.polo)}</b><br><small>${q.autocarros.map((a) => `${a.id} (${a.n})`).join(' · ')}</small><br><small>📞 ${esc(q.contactos || 'responsáveis a indicar')}</small></div>`).join('')}
+   <div class="acts" style="margin-top:8px"><button class="btn" id="eba">Ver onde vão os membros</button><button class="btn" id="ebq">Cartões QR</button></div></div>`;
+  el.prepend(box);
+  $('#eba', box).onclick = () => mMembrosAutocarro(d);
+  $('#ebq', box).onclick = () => cartoesQR(d);
+}
+function mMembrosAutocarro(d) {
+  const g = {}; for (const x of d.membros) (g[x.autocarro_id || 'Sem autocarro'] ||= []).push(x);
+  modal(`<h2>Onde vão os membros</h2><p class="sub">Toque num nome para mostrar o cartão QR no telemóvel.</p>${Object.entries(g).map(([k, L]) => `<h3 style="margin:12px 0 4px">${k === 'Sem autocarro' ? '⚠️ Sem autocarro (transporte não validado)' : '🚌 ' + esc(k) + ' · ' + esc(L[0].polo || '')}</h3><div class="list">${L.map((x) => `<div class="row" data-q="${x.id}"><div class="t"><b>${esc(x.nome)}</b><small>${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'} · transporte ${SIM(x.transporte)} · ficha ${SIM(x.ficha)}${x.autorizacao === null ? '' : ' · autorização ' + SIM(x.autorizacao)}</small></div>${estadoEmb(x)}</div>`).join('')}</div>`).join('')}<div class="acts"><button class="btn" id="fx">Fechar</button></div>`, (m) => {
+    $('#fx', m).onclick = fechar;
+    m.querySelectorAll('[data-q]').forEach((r) => (r.onclick = async () => { const x = d.membros.find((y) => y.id === +r.dataset.q); await carregaJS('/qrcode.min.js', 'qrcode');
+      modal(`<div style="text-align:center"><h2>${esc(x.nome)}</h2><p class="sub">${esc(x.clube)} · ${x.autocarro_id ? 'Autocarro ' + esc(x.autocarro_id) + ' · ' + esc(x.polo) : 'sem autocarro'}</p><div style="max-width:260px;margin:10px auto;background:#fff;padding:8px;border-radius:8px">${qrSVG(x.qr, 8)}</div><small class="sub">${esc(x.qr)}</small></div><div class="acts"><button class="btn" id="vt">Voltar</button></div>`, (mm) => ($('#vt', mm).onclick = () => mMembrosAutocarro(d))); }));
+  });
+}
+async function cartoesQR(d) {
+  await carregaJS('/qrcode.min.js', 'qrcode');
+  const L = d.membros.filter((x) => x.autocarro_id);
+  if (!L.length) return toast('Nenhum membro com autocarro atribuído.', 1);
+  janelaImpressao('Cartões de embarque', `<p>Recorte e entregue a cada membro. O regional escaneia o cartão na hora de subir no autocarro.</p><div class="cq">${L.map((x) => `<div class="c"><div class="q">${qrSVG(x.qr, 3)}</div><div><b>${esc(x.nome)}</b><br>${esc(x.clube)}<br><span class="bx">🚌 ${esc(x.autocarro_id)}</span><br><small>${esc(x.polo || '')}<br>Partida ${PARTIDA}</small></div></div>`).join('')}</div>`,
+    '.cq{display:grid;grid-template-columns:1fr 1fr;gap:6px}.c{border:1px dashed #888;border-radius:6px;padding:6px;display:flex;gap:8px;align-items:center;break-inside:avoid;font-size:11px}.q{width:96px;flex:none}.q svg{width:96px;height:96px}.bx{display:inline-block;background:#0B2A4A;color:#fff;border-radius:4px;padding:1px 6px;font-weight:bold;margin:2px 0}');
+}
+
+V.embarque = async (el) => {
+  const A = await api('GET', '/embarque/autocarros'), M = missao();
+  const n = A.reduce((s, a) => s + (a.n || 0), 0), e = A.reduce((s, a) => s + (a.embarcados || 0), 0);
+  const polos = {}; for (const a of A) (polos[a.polo] ||= []).push(a);
+  el.innerHTML = `<h1>🚌 Embarque</h1><p class="sub">Partida ${PARTIDA} · ${M ? 'todas as regiões' : 'Região ' + esc(S.me.regiao?.nome || '')}</p>
+  <div class="grid"><div class="card kpi green"><small>Embarcaram</small><b>${e}/${n}</b><i>${pct(e, n)}%</i></div><div class="card kpi"><small>Autocarros</small><b>${A.length}</b><i>${A.filter((a) => a.n && a.embarcados >= a.n).length} completos</i></div></div>
+  <div class="acts"><button class="btn green" id="esc">📷 Escanear QR</button><button class="btn" id="pq">🔎 Procurar nome</button><button class="btn" id="rf">↻ Actualizar</button></div>
+  ${Object.entries(polos).map(([p, L]) => `<h2>📍 ${esc(p)}</h2><p class="sub">📞 ${esc(L[0].contactos || 'responsáveis a indicar')}</p><div class="list">${L.map((a) => `<div class="row" data-a="${esc(a.id)}"><div class="t"><b>${esc(a.id)} · ${esc(a.transportadora)} ${esc(a.tipo)}${/sem porão/.test(a.tipo) ? ' ⚠️' : ''}</b><small>${a.lugares} lugares · ${a.embarcados || 0} de ${a.n} embarcaram</small>${barra('', pct(a.embarcados || 0, a.n))}</div></div>`).join('')}</div>`).join('') || '<div class="empty">Ainda não há autocarros carregados.</div>'}`;
+  $('#esc').onclick = escanear; $('#pq').onclick = mProcurarEmb; $('#rf').onclick = () => render();
+  el.querySelectorAll('[data-a]').forEach((r) => (r.onclick = () => mAutocarro(r.dataset.a)));
+};
+async function mAutocarro(id) {
+  const d = await api('GET', '/embarque/autocarro/' + encodeURIComponent(id)), a = d.autocarro, e = d.membros.filter((x) => x.embarcou).length;
+  modal(`<h2>🚌 ${esc(a.id)} · ${esc(a.polo)}</h2><p class="sub">${esc(a.transportadora)} ${esc(a.tipo)} · ${a.lugares} lugares · <b>${e} de ${d.membros.length}</b> embarcaram</p>
+   <input id="fq" placeholder="Filtrar nome ou clube…" style="margin:6px 0"><div class="list" id="ml">${d.membros.map((x) => `<div class="row" data-p="${x.id}" data-t="${esc(nrmE(x.nome + ' ' + x.clube))}"><div class="t"><b>${esc(x.nome)}</b><small>${esc(x.clube)} · ${x.categoria === 'Desbravador' ? 'DBV' : 'Dir.'}</small></div>${estadoEmb(x)}</div>`).join('')}</div>
+   <div class="acts"><button class="btn green" id="esc">📷 Escanear</button><button class="btn" id="fx">Fechar</button></div>`, (m) => {
+    $('#fx', m).onclick = () => { fechar(); render(); }; $('#esc', m).onclick = escanear;
+    $('#fq', m).oninput = (ev) => { const q = nrmE(ev.target.value); m.querySelectorAll('[data-p]').forEach((r) => (r.hidden = q && !r.dataset.t.includes(q))); };
+    m.querySelectorAll('[data-p]').forEach((r) => (r.onclick = () => mEmbarque(r.dataset.p, () => mAutocarro(id))));
+  });
+}
+const nrmE = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function mProcurarEmb() {
+  modal(`<h2>🔎 Procurar acampante</h2><input id="q" placeholder="Nome (mín. 2 letras)" autofocus><div class="list" id="rs" style="margin-top:8px"></div><div class="acts"><button class="btn" id="fx">Fechar</button></div>`, (m) => {
+    $('#fx', m).onclick = fechar; let t;
+    $('#q', m).oninput = (ev) => { clearTimeout(t); t = setTimeout(async () => { const L = await api('GET', '/embarque/procurar?q=' + encodeURIComponent(ev.target.value)).catch(() => []);
+      $('#rs', m).innerHTML = L.map((x) => `<div class="row" data-p="${x.id}"><div class="t"><b>${esc(x.nome)}</b><small>${esc(x.clube)} · ${esc(x.regiao)} · ${x.autocarro_id ? esc(x.autocarro_id) : 'sem autocarro'}</small></div>${estadoEmb(x)}</div>`).join('') || '<div class="empty">Sem resultados.</div>';
+      m.querySelectorAll('[data-p]').forEach((r) => (r.onclick = () => mEmbarque(r.dataset.p))); }, 300); };
+  });
+}
+async function escanear() {
+  if (!navigator.mediaDevices?.getUserMedia) return toast('Este telemóvel não permite usar a câmara aqui. Use "Procurar nome".', 1);
+  let det = null; if ('BarcodeDetector' in window) { try { det = new BarcodeDetector({ formats: ['qr_code'] }); } catch {} }
+  if (!det) { try { await carregaJS('/jsqr.min.js', 'jsQR'); } catch (e) { return toast(e.message, 1); } }
+  let fluxo, vivo = true;
+  modal(`<h2>📷 Aponte para o cartão</h2><div style="position:relative"><video id="vd" playsinline muted style="width:100%;border-radius:10px;background:#000"></video><div style="position:absolute;inset:18%;border:3px solid #F3C15B;border-radius:12px;pointer-events:none"></div></div><canvas id="cv" hidden></canvas><p class="sub" id="ms">A procurar código…</p><div class="acts"><button class="btn" id="mn">Procurar nome</button><button class="btn" id="fx">Fechar</button></div>`, (m) => {
+    const parar = () => { vivo = false; fluxo && fluxo.getTracks().forEach((t) => t.stop()); };
+    $('#fx', m).onclick = () => { parar(); fechar(); render(); }; $('#mn', m).onclick = () => { parar(); mProcurarEmb(); };
+    const v = $('#vd', m), cv = $('#cv', m), cx = cv.getContext('2d', { willReadFrequently: true });
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then((s) => { fluxo = s; v.srcObject = s; v.play(); loop(); }).catch(() => { $('#ms', m).textContent = 'Sem acesso à câmara. Autorize a câmara ou use "Procurar nome".'; });
+    async function loop() {
+      if (!vivo || $('#modal').hidden || !$('#vd')) { parar(); return; }
+      if (v.readyState >= 2) {
+        let txt = '';
+        try { if (det) { const r = await det.detect(v); txt = r[0]?.rawValue || ''; } else { cv.width = v.videoWidth; cv.height = v.videoHeight; cx.drawImage(v, 0, 0); const im = cx.getImageData(0, 0, cv.width, cv.height); txt = jsQR(im.data, im.width, im.height, { inversionAttempts: 'dontInvert' })?.data || ''; } } catch {}
+        if (txt) { parar(); if (navigator.vibrate) navigator.vibrate(80); return mEmbarque(txt.trim(), escanear); }
+      }
+      setTimeout(loop, 200);
+    }
+  });
+}
+const TS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Não sabe'];
+async function mEmbarque(cod, depois) {
+  let x; try { x = await api('GET', '/embarque/p/' + encodeURIComponent(cod)); } catch (e) { modal(`<h2>❌ ${esc(e.message)}</h2><div class="acts">${depois ? '<button class="btn green" id="nx">Tentar outra vez</button>' : ''}<button class="btn" id="fx">Fechar</button></div>`, (m) => { $('#fx', m).onclick = fechar; if ($('#nx', m)) $('#nx', m).onclick = depois; }); return; }
+  const ok = !x.falta.length, linha = (t, b, extra = '') => `<div class="row"><div class="t"><b>${t}</b>${extra}</div><span class="tag ${b ? 'ok' : 'no'}">${b ? '✅ Sim' : '❌ Não'}</span></div>`;
+  const precisaDocs = !x.ficha || x.autorizacao === false;
+  modal(`<div class="emb-h ${x.embarcou ? 'ja' : ok ? 'ok' : 'no'}"><b>${esc(x.nome)}</b><small>${esc(x.clube)} · ${esc(x.regiao)} · ${x.categoria === 'Desbravador' ? 'Desbravador' : 'Direcção'}</small></div>
+   ${x.outra_regiao ? '<div class="alert">⚠️ Esta pessoa é de outra região.</div>' : ''}
+   <p style="margin:8px 0">🚌 ${x.autocarro_id ? `Autocarro <b>${esc(x.autocarro_id)}</b> · ${esc(x.polo)}` : '<b>Sem autocarro atribuído</b>'}</p>
+   <div class="list">${linha('Transporte pago', x.transporte)}${linha('Ficha médica', x.ficha)}${x.autorizacao === null ? '' : linha('Autorização dos pais', x.autorizacao)}</div>
+   ${x.embarcou ? `<div class="alert ok" style="margin-top:8px">🚌 Já embarcou${x.em ? ' às ' + esc(x.em.slice(11, 16)) : ''}${x.por_nome ? ' · marcado por ' + esc(x.por_nome) : ''}.</div>` : ''}
+   ${!x.embarcou && !x.transporte ? '<div class="alert" style="margin-top:8px">❌ <b>Não pode embarcar:</b> o transporte não está pago e validado pela Missão.</div>' : ''}
+   ${!x.embarcou && x.transporte && precisaDocs ? `<form id="fd" class="card" style="margin-top:8px"><b>Completar antes de subir</b>
+     ${x.campos_ficha.map((c) => `<label>${esc(c.l)}</label>${c.k === 'tipo_sangue' ? `<select name="${c.k}"><option value="">—</option>${TS.map((t) => `<option>${t}</option>`).join('')}</select>` : `<input name="${c.k}" ${/tel/.test(c.k) ? 'inputmode="tel"' : ''} placeholder="${/alergias|medicacao|condicoes/.test(c.k) ? 'Escreva Nenhuma se não tiver' : ''}">`}`).join('')}
+     ${x.autorizacao === false ? '<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" name="aut" style="width:auto"> Recebi a autorização dos pais assinada</label>' : ''}
+     <button class="btn" style="margin-top:8px">Guardar documentos</button></form>` : ''}
+   ${!x.embarcou && ok && !x.autocarro_id ? `<label>Autocarro</label><select id="au">${x.autocarros.map((a) => `<option value="${esc(a.id)}">${esc(a.id)} · ${esc(a.polo)}</option>`).join('')}</select>` : ''}
+   <div class="acts">${!x.embarcou && ok ? '<button class="btn green" id="em">✅ Embarcou</button>' : ''}${x.embarcou ? '<button class="btn" id="dz">Desfazer embarque</button>' : ''}${depois ? '<button class="btn" id="nx">Próximo</button>' : ''}<button class="btn" id="fx">Fechar</button></div>`, (m) => {
+    $('#fx', m).onclick = () => { fechar(); render(); }; if ($('#nx', m)) $('#nx', m).onclick = depois;
+    if ($('#fd', m)) $('#fd', m).onsubmit = async (ev) => { ev.preventDefault(); const f = ev.target, dados = {}; for (const c of x.campos_ficha) dados[c.k] = f[c.k].value;
+      try { const r = await api('POST', `/embarque/p/${x.id}/docs`, { dados, autorizacao: f.aut?.checked ? 1 : 0 }); toast(r.faltam.length ? 'Guardado. Ainda falta: ' + r.faltam.join(', ') : 'Documentos guardados ✓', r.faltam.length); mEmbarque(x.id, depois); } catch (er) { toast(er.message, 1); } };
+    if ($('#em', m)) $('#em', m).onclick = async () => { try { const r = await api('POST', '/embarque/p/' + x.id, { autocarro_id: $('#au', m)?.value }); toast(r.ja ? 'Já tinha embarcado' : `Embarcou no ${r.autocarro_id} ✓`); if (depois) depois(); else { fechar(); render(); } } catch (er) { toast(er.message, 1); } };
+    if ($('#dz', m)) $('#dz', m).onclick = async () => { if (!confirm('Desfazer o embarque de ' + x.nome + '?')) return; try { await api('DELETE', '/embarque/p/' + x.id); toast('Embarque desfeito'); mEmbarque(x.id, depois); } catch (er) { toast(er.message, 1); } };
+  });
+}
