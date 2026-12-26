@@ -1028,7 +1028,7 @@ V.fichas = async (el) => {
   const l = ps.filter((p) => !filtroF || est(p) === filtroF), nC = ps.filter((p) => est(p) === 'completa').length;
   el.innerHTML = `<h1>Fichas</h1><p class="sub">Ficha individual de cada acampante: dados, encarregado, saúde e autorizações. Só a direcção do clube e a Missão a vêem.</p>
    <div class="card">${barra(`Fichas completas: ${nC} de ${ps.length}`, pct(nC, ps.length))}</div>
-   <div class="acts noprint" style="margin-top:10px"><button class="btn" id="dcp">🖨️ Documentos do Campori</button></div>
+   <div class="acts noprint" style="margin-top:10px"><button class="btn" id="dcp">🖨️ Documentos do Campori</button><button class="btn" id="tfi">🖨️ Imprimir estas fichas (${l.length})</button></div>
    <div class="chips" style="margin-top:12px">${[['', 'Todas'], ['vazia', 'Por preencher'], ['incompleta', 'Incompletas'], ['completa', 'Completas']].map(([k, n]) => `<button data-f="${k}" class="${filtroF === k ? 'on' : ''}">${n} (${k ? ps.filter((p) => est(p) === k).length : ps.length})</button>`).join('')}</div>
    <div class="list">${l.map((p) => `<div class="row" data-p="${p.id}"><div class="t"><b>${esc(p.nome)}</b><small>${p.categoria}${F[p.id] ? ' · actualizada ' + dt(F[p.id].atualizado_em.slice(0, 10)) + (F[p.id].atualizado_por ? ' por ' + esc(F[p.id].atualizado_por.split(' ')[0]) : '') : ''}</small></div><span class="tag ${E[est(p)][0]}">${E[est(p)][1]}</span></div>`).join('') || '<div class="empty">Ninguém neste filtro.</div>'}</div>
    <div class="acts noprint"><button class="btn gold" id="rs">🩺 Resumo de saúde</button><button class="btn sec" id="ex">${IC.csv} Excel (CSV)</button></div>`;
@@ -1036,6 +1036,7 @@ V.fichas = async (el) => {
   el.querySelectorAll('[data-p]').forEach((r) => (r.onclick = () => mFicha(+r.dataset.p, ed)));
   $('#rs', el).onclick = resumoSaude;
   $('#dcp', el).onclick = mDocsCampori;
+  $('#tfi', el).onclick = () => imprimirFichas(l);
   $('#ex', el).onclick = async () => { const sd = await api('GET', `/c/${S.clube}/saude`);
     baixar(`saude_${S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome}.csv`, csv(['Nome', 'Categoria', 'Nascimento', 'Tipo sanguíneo', 'Alergias', 'Medicação', 'Condições', 'Restrições alimentares', 'Sabe nadar', 'Contacto de emergência', 'Telefone'], sd.map((x) => [x.nome, x.categoria, dt(x.nascimento) + (x.nascimento ? '/' + x.nascimento.slice(0, 4) : ''), x.tipo_sangue, x.alergias, x.medicacao, x.condicoes, x.restricoes_alim, x.sabe_nadar, x.emerg_nome, x.emerg_tel]))); };
 };
@@ -1137,17 +1138,27 @@ function janelaImpressao(titulo, corpo, css = '') {
   verDoc(titulo, `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>body{font:13px/1.45 system-ui,Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;border-bottom:1px solid #999;margin:16px 0 6px;padding-bottom:3px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eef2f8;font-size:11px}.cab{display:flex;gap:14px;align-items:center;border-bottom:3px solid #0B2A4A;padding-bottom:8px;margin-bottom:8px}.cab img{height:64px}.ass{margin-top:40px;display:flex;gap:40px}.ass div{flex:1;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:12px}@media print{body{margin:10mm}}${css}</style></head><body>
    <div class="cab"><img src="${location.origin}/logo.png"><div><h1>${esc(titulo)}</h1><div>${esc(S.me.evento.nome)} · ${esc(S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome || '')}</div></div></div>${corpo}</body></html>`);
 }
-function imprimirFicha(p, d) {
+const FICHA_CSS = `@page{size:A4;margin:10mm}body{font-size:12.5px;line-height:1.35;margin:12px}@media print{body{margin:0}}.cab{padding-bottom:5px;margin-bottom:5px}.cab img{height:46px}h1{font-size:15px}.nome{margin:4px 0 2px;font-size:13px}
+    h2{font-size:12px;margin:12px 0 4px}td,th{padding:5px 6px}th{font-size:11px;width:45%!important}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.cols>div{min-width:0}td{word-break:break-word}
+    .ass{margin-top:48px;gap:30px;break-inside:avoid}body *{break-inside:avoid}.fp{page-break-after:always}.fp:last-child{page-break-after:auto}`;
+function fichaCorpo(p, d) {
   const linha = ([k, l]) => `<tr><th style="width:42%">${esc(l)}</th><td>${esc(d[k] && /^\d{4}-\d{2}-\d{2}$/.test(d[k]) ? dt(d[k]) + '/' + d[k].slice(0, 4) : d[k] || '')}</td></tr>`;
   // uma só folha A4: secções em duas colunas e letra compacta
   const sec = ([n, cs]) => `<h2>${n}</h2><table>${cs.map(linha).join('')}</table>`;
   const S2 = FICHA.filter(([n]) => !(p.categoria !== 'Desbravador' && n === 'Encarregado de educação'));
   const esq = S2.filter(([n]) => n !== 'Saúde' && n !== 'Autorizações'), dir = S2.filter(([n]) => n === 'Saúde' || n === 'Autorizações');
-  janelaImpressao('Ficha individual — ' + p.nome, `<p class="nome"><b>${esc(p.nome)}</b> · ${p.categoria}</p><div class="cols"><div>${esq.map(sec).join('')}</div><div>${dir.map(sec).join('')}</div></div>
-   <div class="ass"><div>Assinatura do encarregado</div><div>Assinatura do director do clube</div></div>`,
-   `@page{size:A4;margin:10mm}body{font-size:12.5px;line-height:1.35;margin:12px}@media print{body{margin:0}}.cab{padding-bottom:5px;margin-bottom:5px}.cab img{height:46px}h1{font-size:15px}.nome{margin:4px 0 2px;font-size:13px}
-    h2{font-size:12px;margin:12px 0 4px}td,th{padding:5px 6px}th{font-size:11px;width:45%!important}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.cols>div{min-width:0}td{word-break:break-word}
-    .ass{margin-top:48px;gap:30px;break-inside:avoid}body *{break-inside:avoid}`);
+  return `<p class="nome"><b>${esc(p.nome)}</b> · ${p.categoria}</p><div class="cols"><div>${esq.map(sec).join('')}</div><div>${dir.map(sec).join('')}</div></div>
+   <div class="ass"><div>Assinatura do encarregado</div><div>Assinatura do director do clube</div></div>`;
+}
+function imprimirFicha(p, d) { janelaImpressao('Ficha individual — ' + p.nome, fichaCorpo(p, d), FICHA_CSS); }
+async function imprimirFichas(ps) { // v5.15: todas as fichas do clube num só documento, uma por página
+  if (!ps.length) return toast('Não há fichas para imprimir.', 1);
+  toast(`A carregar ${ps.length} ficha(s)…`);
+  const fs = []; for (let i = 0; i < ps.length; i += 8) fs.push(...(await Promise.all(ps.slice(i, i + 8).map((x) => api('GET', `/c/${S.clube}/fichas/${x.id}`)))));
+  const clube = S.clubes.find((c) => c.id === S.clube)?.nome || S.me.clube?.nome || '';
+  const pags = fs.map((f) => { const p = f.participante, d = { nascimento: p.nascimento, enc_nome: p.encarregado, enc_tel: p.categoria === 'Desbravador' ? p.telefone : '', ...f.dados };
+    return `<div class="fp"><div class="cab"><img src="${location.origin}/logo.png"><div><h1>Ficha individual — ${esc(p.nome)}</h1><div>${esc(S.me.evento.nome)} · ${esc(clube)}</div></div></div>${fichaCorpo(p, d)}</div>`; });
+  verDoc('Fichas individuais — ' + clube, `<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>Fichas individuais — ${esc(clube)}</title><style>body{font:13px/1.45 system-ui,Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;border-bottom:1px solid #999;margin:16px 0 6px;padding-bottom:3px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 6px;text-align:left;vertical-align:top}th{background:#eef2f8;font-size:11px}.cab{display:flex;gap:12px;align-items:center;border-bottom:3px solid #0B2A4A;padding-bottom:8px;margin-bottom:10px}.cab img{height:52px}.ass{display:flex}.ass div{flex:1;border-top:1px solid #111;text-align:center;padding-top:3px;font-size:11px}${FICHA_CSS}@media screen{.fp{border-bottom:2px dashed #bbb;margin-bottom:18px;padding-bottom:18px}}</style></head><body>${pags.join('')}</body></html>`);
 }
 
 // ===================== DOCUMENTOS OFICIAIS DO CAMPORI (preenchidos pela app) =====================
